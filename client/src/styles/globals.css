@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bank-dark: #386641;
+  --color-bank-mid: #6a994e;
+  --color-bank-light: #a7c957;
+  --color-bank-cream: #f2e8cf;
+}
+
+:root {
+  /* The "Greenery" Base Theme */
+  --color-bg-dark: #386641;    /* Darker Green */
+  --color-accent: #6a994e;     /* Lighter Green (Adjusted) */
+  --color-highlight: #a7c957;  /* Lightest Green */
+  --color-text-base: #f2e8cf;  /* Off-White/Cream */
+}
+
+body {
+  background-color: var(--color-bg-dark);
+  color: var(--color-text-base);
+  font-family: 'Inter', sans-serif;
+}
+
+/* Helper for small screens (13-inch laptops) */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 1.5rem;
+}   
