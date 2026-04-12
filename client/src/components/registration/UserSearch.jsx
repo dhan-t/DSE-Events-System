@@ -1,47 +1,50 @@
 import React, { useState } from 'react';
+import { Search } from 'lucide-react';
 
-const UserSearch = ({ guestList, onSelect }) => {
+const UserSearch = ({ onSelect, disabled }) => {
   const [query, setQuery] = useState('');
+  
+  // Hardcoded for now so you can test immediately
+  const mockData = [
+    { id: '2024-001', firstName: 'Dhan', lastName: 'Tamparong', name: 'Dhan Tamparong', dept: 'Machine Learning', clientId: 'BANK-09' },
+    { id: '2024-002', firstName: 'Juan', lastName: 'Dela Cruz', name: 'Juan Dela Cruz', dept: 'Operations', clientId: 'BANK-01' }
+  ];
 
-  // The "Fuzzy" filter logic
-  const filteredResults = query.length < 2 
-    ? [] 
-    : guestList.filter(user => 
-        user.name.toLowerCase().includes(query.toLowerCase()) || 
-        user.id.toLowerCase().includes(query.toLowerCase())
-      ).slice(0, 5); // Limit to 5 results for clean UI on small screens
+  const results = query.length > 1 
+    ? mockData.filter(u => u.name.toLowerCase().includes(query.toLowerCase()) || u.id.includes(query)) 
+    : [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col">
-        <label className="mb-2 text-sm font-medium">Search by Name or Employee ID</label>
-        <input
+    <div className="relative w-full">
+      <div className={`flex items-center bg-white/10 border border-white/10 rounded-full px-6 py-4 transition-all focus-within:ring-2 focus-within:ring-bank-light focus-within:bg-white/15 ${disabled ? 'opacity-50 grayscale' : ''}`}>
+        <Search className="text-bank-light mr-4" size={24} />
+        <input 
           type="text"
-          className="p-3 rounded-lg bg-white/10 border border-white/20 focus:border-[#a7c957] outline-none transition-all"
-          placeholder="e.g. 2021-0001 or Dhan..."
+          className="bg-transparent border-none outline-none text-xl text-bank-cream placeholder:text-white/20 w-full"
+          placeholder="Enter Employee ID or Full Name..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          disabled={disabled}
         />
       </div>
 
-      <div className="space-y-2">
-        {filteredResults.map(user => (
-          <button
-            key={user.id}
-            onClick={() => onSelect(user)}
-            className="w-full p-4 text-left rounded-lg bg-white/5 hover:bg-[#6a994e] transition-colors flex justify-between items-center"
-          >
-            <div>
-              <p className="font-bold">{user.name}</p>
-              <p className="text-xs opacity-60">{user.id} • {user.dept}</p>
-            </div>
-            <span className="text-[#a7c957]">Select →</span>
-          </button>
-        ))}
-        {query.length >= 2 && filteredResults.length === 0 && (
-          <p className="text-center py-4 opacity-50 text-sm">No matches found. Check your spelling or ID.</p>
-        )}
-      </div>
+      {results.length > 0 && !disabled && (
+        <div className="absolute top-full left-0 right-0 mt-2 bg-bank-mid/90 backdrop-blur-xl border border-white/10 rounded-[28px] overflow-hidden shadow-2xl z-40">
+          {results.map(user => (
+            <button 
+              key={user.id}
+              onClick={() => { onSelect(user); setQuery(''); }}
+              className="w-full p-6 text-left hover:bg-bank-light hover:text-bank-dark transition-all flex justify-between items-center group"
+            >
+              <div>
+                <p className="text-lg font-bold">{user.name}</p>
+                <p className="text-xs opacity-70 italic">{user.dept} • {user.id}</p>
+              </div>
+              <Search size={16} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
