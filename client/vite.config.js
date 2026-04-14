@@ -1,21 +1,17 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    basicSsl() // This creates the "fake" certificate
   ],
-  // This defines 'global' as 'window' during the build process
-  // It fixes the "global is not defined" error from socket.io-client
-  define: {
-    global: 'window',
-  },
   server: {
-    host: '0.0.0.0', // Ensures the slave laptop can see the dev server
-    port: 5173,      // Keeps the port consistent
-    strictPort: true,
+    host: '0.0.0.0', // ❗ CRITICAL: Allows other PCs to find this one
+    https: true,     // ❗ CRITICAL: Forces the browser into Secure Mode
+    port: 5173,      // Ensure this matches what you use in the browser
   }
 })
