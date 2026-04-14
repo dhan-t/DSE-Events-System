@@ -1,78 +1,90 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import io from 'socket.io-client';
+import { Download, X, User } from 'lucide-react';
 import LiveRegistrationTable from './LiveRegistrationTable';
 
 const MASTER_IP = '192.168.0.84'; 
 
 const AdminDashboard = () => {
   const [registrations, setRegistrations] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const socketRef = useRef(null); // Use a ref to prevent multiple connections
+  const [selectedGuest, setSelectedGuest] = useState(null);
 
   useEffect(() => {
-    console.log("🛠️ AdminDashboard Mounted");
+    const socket = io(`http://${MASTER_IP}:5000`);
+    fetch(`http://${MASTER_IP}:5000/api/admin/registrations`)
+      .then(res => res.json())
+      .then(data => setRegistrations(data.filter(u => u.attended === 1)));
 
-    const fetchInitialData = async () => {
-      try {
-        const res = await fetch(`http://${MASTER_IP}:5000/api/admin/registrations`);
-        const data = await res.json();
-        
-        // GUARD: Ensure data is actually an array before filtering
-        if (Array.isArray(data)) {
-          setRegistrations(data.filter(u => u.attended === 1));
-        } else {
-          console.error("⚠️ Expected array but got:", data);
-        }
-      } catch (err) {
-        console.error("❌ Fetch Error:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchInitialData();
-
-    // SOCKET SETUP
-    if (!socketRef.current) {
-      socketRef.current = io(`http://${MASTER_IP}:5000`);
-      
-      socketRef.current.on('connect', () => console.log("📡 Socket Connected!"));
-      
-      socketRef.current.on('new_registration', (newGuest) => {
-        console.log("🔔 New Registration Received:", newGuest);
-        setRegistrations(prev => {
-          if (prev.find(g => g.id === newGuest.id)) return prev;
-          return [newGuest, ...prev];
-        });
-      });
-    }
-
-    return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
-    };
+    socket.on('new_registration', (user) => {
+      setRegistrations(prev => [user, ...prev]);
+    });
+    return () => socket.disconnect();
   }, []);
-
-  if (isLoading) return <div className="text-bank-muted p-10 text-center animate-pulse">Initializing Live Feed...</div>;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex justify-between items-end">
         <div>
-          <h2 className="text-3xl font-black text-bank-cream tracking-tighter">Live Attendance</h2>
-          <p className="text-bank-muted text-xs uppercase font-bold tracking-widest">Real-time Guest Feed</p>
+          <h2 className="text-3xl font-black text-bank-cream tracking-tighter">Live Monitor</h2>
+          <p className="text-bank-muted text-[10px] uppercase font-bold tracking-[0.2em]">Attendance Stream</p>
         </div>
-        <div className="bg-bank-accent/10 px-4 py-2 rounded-full border border-bank-accent/20">
-          <span className="text-bank-accent font-black text-xl">{registrations.length}</span>
-          <span className="text-[10px] text-bank-accent/60 font-bold ml-2 uppercase">Checked In</span>
+        <div className="flex gap-3">
+          <div className="bg-bank-accent/10 px-5 py-2 rounded-2xl border border-bank-accent/20">
+            <span className="text-bank-accent font-black text-xl">{registrations.length}</span>
+            <span className="text-[10px] text-bank-accent font-bold ml-2 uppercase tracking-widest text-opacity-70">Present</span>
+          </div>
+          <button 
+            onClick={() => window.open(`http://${MASTER_IP}:5000/api/admin/export/csv`)}
+            className="p-3 bg-bank-surface border border-bank-border rounded-2xl text-bank-muted hover:text-bank-accent transition-all"
+          >
+            <Download size={20} />
+          </button>
         </div>
       </div>
 
-      <LiveRegistrationTable registrations={registrations} />
+      <LiveRegistrationTable registrations={registrations} onRowClick={setSelectedGuest} />
+
+      {selectedGuest && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-6">
+          <div className="bg-bank-bg border border-bank-border rounded-[32px] w-full max-w-2xl shadow-2xl overflow-hidden">
+            <div className="p-8">
+              <div className="flex justify-between items-start mb-8">
+                <div>
+                  <h3 className="text-3xl font-black text-bank-cream tracking-tight">{selectedGuest.firstName} {selectedGuest.lastName}</h3>
+                  <p className="text-bank-muted font-semibold">{selectedGuest.dept} — {selectedGuest.id}</p>
+                </div>
+                <button onClick={() => setSelectedGuest(null)} className="p-2 bg-bank-surface rounded-full text-bank-muted hover:text-bank-cream">
+                  <X size={24} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-8">
+                <div className="space-y-4">
+                  <MetricCard label="Registration Time" value={new Date(selectedGuest.regTime).toLocaleTimeString()} />
+                  <MetricCard label="Workstation" value={selectedGuest.workstation || 'Terminal 1'} />
+                </div>
+                <div className="space-y-4">
+                  <div className="aspect-square rounded-2xl bg-bank-surface border border-bank-border overflow-hidden">
+                    <img src={`http://${MASTER_IP}:5000/assets/photos/${selectedGuest.photoPath}`} className="w-full h-full object-cover" alt="Photo" />
+                  </div>
+                  <div className="h-20 rounded-2xl bg-bank-surface border border-bank-border p-2">
+                    <img src={`http://${MASTER_IP}:5000/assets/signatures/${selectedGuest.sigPath}`} className="w-full h-full object-contain" alt="Signature" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+const MetricCard = ({ label, value }) => (
+  <div className="bg-bank-surface p-5 rounded-2xl border border-bank-border">
+    <p className="text-[10px] font-black text-bank-accent uppercase tracking-widest mb-1">{label}</p>
+    <p className="text-sm font-bold text-bank-cream">{value}</p>
+  </div>
+);
 
 export default AdminDashboard;

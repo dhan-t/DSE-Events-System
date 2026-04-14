@@ -11,29 +11,57 @@
 }
 
 :root {
-  /* Permanent Monochrome Dark */
-  --color-bg: #0b0b0b;
-  --color-surface: #1e1e1e;
-  --color-surface-hover: #2d2e30;
-  
-  --color-accent: #ffffff;      /* Everything "Active" is pure white */
-  --color-text-base: #f1f3f4;
-  --color-text-muted: #9aa0a6;
-  --color-border: #3c4043;
+  /* Apple Dark Mode Inspired */
+  --color-bg: #1C1C1E;                 /* softer than pure black */
+  --color-surface: #2C2C2E;            /* Apple system gray 6 */
+  --color-surface-hover: #3A3A3C;      /* system gray 5 */
+
+  /* Apple Green Accent */
+  --color-accent: #34C759;             /* Apple system green */
+  --color-accent-hover: #30D158;
+
+  /* Text */
+  --color-text-base: #f2f2f7;          /* Apple primary label */
+  --color-text-muted: #8e8e93;         /* secondary label */
+
+  /* Borders / separators */
+  --color-border: #2C2C2E;
 }
 
 :root.light-mode {
-  --color-bg: #ffffff;
-  --color-surface: #f8f9fa;
-  --color-surface-hover: #f1f3f4;
-  --color-accent: #000000;
-  --color-text-base: #202124;
-  --color-text-muted: #5f6368;
-  --color-border: #dadce0;
+  /* Apple Light Mode */
+  --color-bg: #F2F2F7;                 /* grouped background */
+  --color-surface: #E5E5EA;
+  --color-surface-hover: #F2F2F7;
+
+  /* Apple Green Accent */
+  --color-accent: #34C759;             /* Apple system green */
+  --color-accent-hover: #30D158;
+
+  /* Text */
+  --color-text-base: #1c1c1e;
+  --color-text-muted: #8E8E93;
+
+  /* Borders */
+  --color-border: #F2F2F7;
 }
 
 body {
   background-color: var(--color-bg);
   color: var(--color-text-base);
-  font-family: 'Inter', sans-serif;
+  font-family: Arial, Helvetica, sans-serif, BlinkMacSystemFont, 'Inter', sans-serif;
+}
+
+.registration-tooltip .recharts-default-tooltip {
+  background-color: var(--color-tooltip-bg);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--color-tooltip-text);
+  font-size: 12px;
+}
+
+.registration-tooltip .recharts-tooltip-item,
+.registration-tooltip .recharts-tooltip-item-name,
+.registration-tooltip .recharts-tooltip-item-value {
+  color: var(--color-accent);
 }

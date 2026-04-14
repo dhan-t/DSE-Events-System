@@ -33,20 +33,11 @@ const RegistrationChart = () => {
           tickLine={false} 
           tick={{fill: '#a7c957', fontSize: 10}} 
         />
-        <Tooltip 
-          contentStyle={{ 
-            backgroundColor: '#386641', 
-            borderRadius: '16px', 
-            border: '1px solid rgba(255,255,255,0.1)',
-            fontSize: '12px',
-            color: '#f2e8cf'
-          }}
-          itemStyle={{ color: '#a7c957' }}
-        />
+        <Tooltip className="registration-tooltip" />
         <Area 
           type="monotone" 
           dataKey="count" 
-          stroke="#a7c957" 
+          stroke="var(--color-accent)" 
           strokeWidth={3}
           fillOpacity={1} 
           fill="url(#colorCount)" 
