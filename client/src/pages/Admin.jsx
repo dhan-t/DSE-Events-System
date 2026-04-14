@@ -1,52 +1,37 @@
 import React, { useState } from 'react';
-import CSVUploader from '../components/admin/CSVUploader';
-import EventForm from '../components/admin/EventForm';
-import AdminDashboard from '../components/admin/AdminDashboard';
+import AdminDashboard from "../components/admin/AdminDashboard";
+import CSVUploader from "../components/admin/CSVUploader";
 
 const Admin = () => {
-  const [configStep, setConfigStep] = useState(1);
-  const [masterList, setMasterList] = useState([]);
-  const [eventDetails, setEventDetails] = useState({
-    name: '',
-    date: '',
-    connectedPCs: [] // Discovery logic stays, color logic leaves
-  });
-
-  const handleCSVLoaded = (data) => {
-    setMasterList(data);
-    setConfigStep(2);
-  };
-
-  const handleSetupComplete = (details) => {
-    setEventDetails(details);
-    setConfigStep(3);
-  };
+  const [view, setView] = useState('dashboard'); // 'dashboard' or 'upload'
 
   return (
-    <div className="min-h-screen bg-bank-bg text-bank-cream p-6">
-      <div className="max-w-7xl mx-auto">
-        {configStep === 1 && (
-          <div className="flex flex-col items-center justify-center min-h-[70vh]">
-            <h2 className="text-3xl font-black mb-2">Event Initialization</h2>
-            <p className="text-bank-muted mb-8">Upload guest masterlist to begin</p>
-            <CSVUploader onUpload={handleCSVLoaded} />
+    <div className="min-h-screen bg-bank-bg p-8">
+      <div className="max-w-6xl mx-auto">
+        <div className="flex gap-4 mb-8">
+          <button 
+            onClick={() => setView('dashboard')}
+            className={`px-6 py-3 rounded-full font-bold text-xs uppercase tracking-widest transition-all ${view === 'dashboard' ? 'bg-bank-accent text-bank-bg' : 'text-bank-muted hover:bg-white/5'}`}
+          >
+            Live Dashboard
+          </button>
+          <button 
+            onClick={() => setView('upload')}
+            className={`px-6 py-3 rounded-full font-bold text-xs uppercase tracking-widest transition-all ${view === 'upload' ? 'bg-bank-accent text-bank-bg' : 'text-bank-muted hover:bg-white/5'}`}
+          >
+            Upload Masterlist
+          </button>
+        </div>
+
+        {view === 'dashboard' ? (
+          <AdminDashboard />
+        ) : (
+          <div className="flex flex-col items-center justify-center pt-20">
+            <CSVUploader onUpload={(count) => {
+              alert(`Imported ${count} guests!`);
+              setView('dashboard');
+            }} />
           </div>
-        )}
-
-        {configStep === 2 && (
-          <EventForm 
-            initialData={eventDetails} 
-            onSave={handleSetupComplete} 
-            guestCount={masterList.length}
-          />
-        )}
-
-        {configStep === 3 && (
-          <AdminDashboard 
-            eventDetails={eventDetails} 
-            masterList={masterList} 
-            onReset={() => setConfigStep(1)}
-          />
         )}
       </div>
     </div>
