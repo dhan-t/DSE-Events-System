@@ -26,8 +26,8 @@ const Register = () => {
       {/* 1. Header Area */}
       <div className="w-full max-w-4xl mb-6 flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-bank-cream">Eventfie Registration</h1>
-          <p className="text-bank-light text-sm">Scan ID or search name to begin</p>
+          <h1 className="text-2xl font-bold text-bank-cream">DSE (BSP) Event Registration Form </h1>
+          <p className="text-bank-light text-sm">Search name or Employee ID to register</p>
         </div>
         {selectedUser && (
           <M3Button variant="ghost" icon={RefreshCw} onClick={handleReset}>

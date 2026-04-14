@@ -1,49 +1,30 @@
 import React, { useState } from 'react';
 import Register from './pages/Register';
 import Admin from './pages/Admin';
-import Analytics from './pages/Analytics';
-import TheDump from './pages/TheDump';
-import './styles/globals.css';
+import { Sun, Moon } from 'lucide-react';
 
 function App() {
-  const [view, setView] = useState('register'); // register, admin, analytics
+  const [view, setView] = useState('register');
+  const [isLight, setIsLight] = useState(false);
+
+  const toggleTheme = () => {
+    setIsLight(!isLight);
+    document.documentElement.classList.toggle('light-mode');
+  };
 
   return (
-    <div className="min-h-screen">
-      {/* Dev Navigation Overlay */}
-      <nav className="fixed bottom-4 left-4 flex gap-2 bg-black/50 p-2 rounded-full backdrop-blur-md z-50 border border-white/10">
-        <button 
-          onClick={() => setView('register')}
-          className={`px-4 py-1 rounded-full text-xs ${view === 'register' ? 'bg-[#a7c957] text-black' : 'text-white'}`}
-        >
-          Registration View
+    <div className="min-h-screen selection:bg-bank-accent selection:text-bank-dark">
+      {/* Dev Navigation */}
+      <nav className="fixed bottom-6 right-6 flex items-center gap-2 bg-bank-surface/80 p-2 rounded-full backdrop-blur-md z-50 border border-bank-border shadow-2xl">
+        <button onClick={toggleTheme} className="p-2 hover:bg-bank-hover rounded-full transition-colors text-bank-muted hover:text-bank-accent">
+          {isLight ? <Moon size={18} /> : <Sun size={18} />}
         </button>
-        <button 
-          onClick={() => setView('admin')}
-          className={`px-4 py-1 rounded-full text-xs ${view === 'admin' ? 'bg-[#a7c957] text-black' : 'text-white'}`}
-        >
-          Admin Panel
-        </button>
-        <button 
-          onClick={() => setView('analytics')}
-          className={`px-4 py-1 rounded-full text-xs ${view === 'analytics' ? 'bg-[#a7c957] text-black' : 'text-white'}`}
-        >
-          Analytics
-        </button>
-        <button 
-          onClick={() => setView('dump')}
-          className={`px-4 py-1 rounded-full text-xs ${view === 'dump' ? 'bg-[#a7c957] text-black' : 'text-white'}`}
-        >
-          The Dump (UI Kit)
-        </button>
-
+        <div className="w-[1px] h-4 bg-bank-border mx-1" />
+        <button onClick={() => setView('register')} className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${view === 'register' ? 'bg-bank-accent text-bank-bg' : 'text-bank-muted'}`}>REGISTRATION</button>
+        <button onClick={() => setView('admin')} className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${view === 'admin' ? 'bg-bank-accent text-bank-bg' : 'text-bank-muted'}`}>ADMIN</button>
       </nav>
 
-      {/* Main Content Area */}
-      {view === 'register' && <Register />}
-      {view === 'admin' && <Admin />}
-      {view === 'analytics' && <Analytics />}
-      {view === 'dump' && <TheDump />}
+      {view === 'register' ? <Register /> : <Admin />}
     </div>
   );
 }

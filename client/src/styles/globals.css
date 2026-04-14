@@ -1,31 +1,39 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bank-dark: #386641;
-  --color-bank-mid: #6a994e;
-  --color-bank-light: #a7c957;
-  --color-bank-cream: #f2e8cf;
+  --color-bank-bg: var(--color-bg);
+  --color-bank-surface: var(--color-surface);
+  --color-bank-hover: var(--color-surface-hover);
+  --color-bank-accent: var(--color-accent);
+  --color-bank-cream: var(--color-text-base);
+  --color-bank-muted: var(--color-text-muted);
+  --color-bank-border: var(--color-border);
 }
 
 :root {
-  /* The "Greenery" Base Theme */
-  --color-bg-dark: #386641;    /* Darker Green */
-  --color-accent: #6a994e;     /* Lighter Green (Adjusted) */
-  --color-highlight: #a7c957;  /* Lightest Green */
-  --color-text-base: #f2e8cf;  /* Off-White/Cream */
+  /* Permanent Monochrome Dark */
+  --color-bg: #0b0b0b;
+  --color-surface: #1e1e1e;
+  --color-surface-hover: #2d2e30;
+  
+  --color-accent: #ffffff;      /* Everything "Active" is pure white */
+  --color-text-base: #f1f3f4;
+  --color-text-muted: #9aa0a6;
+  --color-border: #3c4043;
+}
+
+:root.light-mode {
+  --color-bg: #ffffff;
+  --color-surface: #f8f9fa;
+  --color-surface-hover: #f1f3f4;
+  --color-accent: #000000;
+  --color-text-base: #202124;
+  --color-text-muted: #5f6368;
+  --color-border: #dadce0;
 }
 
 body {
-  background-color: var(--color-bg-dark);
+  background-color: var(--color-bg);
   color: var(--color-text-base);
   font-family: 'Inter', sans-serif;
 }
-
-/* Helper for small screens (13-inch laptops) */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 1.5rem;
-}   

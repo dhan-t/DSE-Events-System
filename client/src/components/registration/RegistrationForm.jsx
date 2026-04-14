@@ -42,7 +42,7 @@ const RegistrationForm = ({ user, onSubmit }) => {
           {isProxy && (
             <div className="flex items-center gap-2 p-3 bg-bank-light/10 border border-bank-light/20 rounded-xl animate-in slide-in-from-left-2">
               <Users size={16} className="text-bank-light" />
-              <p className="text-[10px] text-bank-light font-medium uppercase italic">Proxy Mode: capturing claimant details</p>
+              <p className="text-[10px] text-bank-light font-medium uppercase italic">Proxy Claim</p>
             </div>
           )}
         </div>

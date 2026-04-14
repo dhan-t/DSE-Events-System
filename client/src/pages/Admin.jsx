@@ -1,23 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import CSVUploader from '../components/admin/CSVUploader';
 import EventForm from '../components/admin/EventForm';
 import AdminDashboard from '../components/admin/AdminDashboard';
 
 const Admin = () => {
-  const [configStep, setConfigStep] = useState(1); // 1: Upload, 2: Configure, 3: Dashboard
+  const [configStep, setConfigStep] = useState(1);
   const [masterList, setMasterList] = useState([]);
   const [eventDetails, setEventDetails] = useState({
     name: '',
     date: '',
-    primaryColor: '#386641',
-    connectedPCs: []
+    connectedPCs: [] // Discovery logic stays, color logic leaves
   });
-
-  // Effect to update the theme globally as the color picker moves
-  useEffect(() => {
-    document.documentElement.style.setProperty('--color-bank-dark', eventDetails.primaryColor);
-    // Logic to auto-calculate lighter shades could go here
-  }, [eventDetails.primaryColor]);
 
   const handleCSVLoaded = (data) => {
     setMasterList(data);
@@ -30,12 +23,12 @@ const Admin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-bank-dark text-bank-cream p-6 transition-colors duration-500">
+    <div className="min-h-screen bg-bank-bg text-bank-cream p-6">
       <div className="max-w-7xl mx-auto">
         {configStep === 1 && (
           <div className="flex flex-col items-center justify-center min-h-[70vh]">
-            <h2 className="text-3xl font-black mb-2">Initialize Event</h2>
-            <p className="text-bank-light mb-8 opacity-60">Upload the master guest list to begin.</p>
+            <h2 className="text-3xl font-black mb-2">Event Initialization</h2>
+            <p className="text-bank-muted mb-8">Upload guest masterlist to begin</p>
             <CSVUploader onUpload={handleCSVLoaded} />
           </div>
         )}
