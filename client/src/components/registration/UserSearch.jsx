@@ -59,19 +59,29 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
         <div className="absolute top-full left-0 right-0 mt-2 bg-bank-surface border border-bank-border rounded-[28px] overflow-hidden shadow-2xl z-40">
           {results.map((user, index) => (
             <button 
-              key={user.id}
+              // 1. CHANGE: Use clientId as the key (id can be empty, clientId is unique)
+              key={user.clientId} 
               onClick={() => { onSelect(user); setQuery(''); }}
               onMouseEnter={() => setActiveIndex(index)}
               className={`w-full p-6 text-left transition-all flex justify-between items-center group
                 ${index === activeIndex ? 'bg-bank-accent text-bank-bg shadow-inner' : 'hover:bg-bank-hover text-bank-cream'}`}
             >
               <div>
-                <p className="text-lg font-bold">{user.firstName} {user.lastName}</p>
+                {/* Displays the bank client's full name */}
+                <p className="text-lg font-bold">{user.name}</p>
+                
                 <p className={`text-xs italic ${index === activeIndex ? 'text-bank-bg/70' : 'text-bank-muted'}`}>
-                  {user.dept} • {user.id}
+                  {/* 2. CHANGE: Handle the "No ID" scenario visually */}
+                  {user.dept} • {user.id || "NON-EMPLOYEE"} 
                 </p>
               </div>
-              {index === activeIndex && <span className="text-[10px] font-black uppercase tracking-tighter">Enter to Select</span>}
+
+              {/* 3. Visual Hint for Keyboard Users */}
+              {index === activeIndex && (
+                <span className="text-[10px] font-black uppercase tracking-tighter opacity-80">
+                  Press Enter to Select
+                </span>
+              )}
             </button>
           ))}
         </div>

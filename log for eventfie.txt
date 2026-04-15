@@ -1,0 +1,35 @@
+log for eventfie
+
+I AM COMPUTER SCIENCE STUDENT AND CURRENTLY AN INTERN AT A LOCAL BANK WITH NO IT INFRASTRUCTURE OUTSIDE OF WHAT THE PARENT COMPANY GIVES. SO THERE IS AN EXISTING SYSTEM AND I CANNOT HAVE ACCESS TO IT AND THEREFORE MY SOLUTIONS NEED TO WORK WITH WHATEVER IS BEING USED CURRENTLY.
+
+I AM TASKED TO CREATE AN EVENT REGISTRATION SYSTEM THAT SHOULD BE ABLE TO ACCOMMODATE 5000 USERS. HERE ARE THE TECHNICAL REQUIREMENTS AND DESCRIPTIONS:
+- task: create an event registration system that is re-useable for multiple events, guest list is dependent on whatever excel sheet is uploaded (i.e. say i only want 1000 specific guests instead of 5000 to be accepted and validated at this event)
+- the premise of registration system: it should be accessible via localhost or a simple application on a windows laptop, lightweight enough to be ran on older hardware BUT it should connect multiple laptops to one database (why: say we have 5000 expected guests and we have 10 volunteers to assist. the different laptops should be connected to one database so that there is always an updated list of who is already registered for the event and to ensure no duplicates will happen in the event) 
+- there should be some sort of admin page where i can generate reports about the event, current runtime stats like how many guests registered, etc
+- system should work offline or at the very least only works on one secured network
+
+
+user flow sample:
+ADMIN/VOLUNTEER SIDE
+- admin uploads the excel masterlist for the event (this will be the source of query)
+- admin sets the event name, colors, graphics of the ui (simple changes only)
+- admin saves and deploys the changes (no code written)
+- admin gives the go signal for the volunteers to start accepting responses
+- volunteers let users registers (in person, thi cannot be done online)
+- once event is done, excel sheet will be exported containing the attendance of the user
+- reports can be generated using the data created
+
+USER SIDE:
+- user will be standing in front of the laptop to be used
+- user will type in their id or name, find their own name or search through lists of same names (in case id is not used)
+- select their name
+- it will auto fill some parts (employee id, customer id, customer name)
+- it will prompt the user for a photo or signature
+- photo will be saved locally with the name, id of the user
+- signature will utilize an esig hardware
+- signature will also be saved locally 
+
+
+my question are:
+- are these things even possible? if so, what tools should i look at? im thinking react for frontend and express and js for backend.
+- how can i go about in approaching the development of this system?

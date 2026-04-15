@@ -52,7 +52,7 @@ const CSVUploader = ({ onUpload }) => {
       </div>
       <input 
         type="file" 
-        accept=".csv" 
+        accept=".xlsx, .xls"
         className="hidden" 
         onChange={handleFileChange} 
       />
