@@ -287,19 +287,76 @@ next is machines available. I don't think I have a logic in index.js for this ye
 
 MISSING LOGIC (ADMIN VIEW)
 
-* machines are not recognized
-* end event does not work 
-* format of xlxs to pdf non existent yet
-* registration flow line chart does not display anything. maybe another metric or chart would be better
-* time of registration not working, but date does
-* create new event (empty admin page)
-* modify event name and date after uploading master list
+1. machines are not recognized
+2. end event does not work
+3. format of xlxs to pdf non existent yet
+4. registration flow line chart does not display anything. maybe another metric or chart would be better
+5. time of registration not working, but date does
+6. create new event (empty admin page)
+7. modify event name and date after uploading master list
 
 
 
 BETTER QUALITY OF LIFE
 
 * make it automatically delete the temp db in files when end event is indicated
+
+
+
+IMPLEMENTATION OF EACH LOGIC
+
+1. machines are not recognized
+* I want to make it so that at the end of my development I would essentially have 3 pages. registration (face of the system), admin (where everything is) and machine (where I will access the laptops from)
+* machine page essentially registers the laptop to the network and gives it a name about the laptop
+* the flow would be something like I enter the link using the slave laptops with different volunteers
+* the laptop is automatically assigned a name, but there is an input for who the handler of said laptop is. essentially giving it a laptop id and a nickname for easy tracking in the event (i.e. LAPTOP1 "JOHN")
+* once registered, it will be put on a waiting page since the admin will need to launch the event for it to start
+* once started, it is stuck on the same registration screen for the duration of the event until it ends
+
+
+
+2\. end event does not work:
+
+* it literally just stops the event
+* once ended, the user will be given a summary stat (total number of attendees, event duration)
+* then admin can export that final ended version of the file and generate the final report
+
+
+
+3\. format of xlxs to pdf is for generate report
+
+* the idea is similar to google docs or other forms
+* once generated, it will generate multiple chart (sample once right now: pie chart of gender, pie chart of departments, pie chart of representative claims vs actual clients) then the final list of attendees.
+
+
+
+4\. registration flow line chart does not display anything.
+
+* currently debating if this is truly needed as it puts a persecond tick at the server. though in the case of small events it should not be too bad
+* the idea is like a trading chart so it should go up and down live
+
+
+
+5\. time of registration not working, but date does
+
+* when exported, the time of registration is not indicated properly. this can cause troubles when auditing
+
+
+
+6\. create new event (empty admin page)
+
+* this is the landing page of admin page when there are no events currently running
+* it shows an empty modern looking "create an event" page upload
+* when created, it will let admin create a new event by uploading the masterlist to be used, letting them type the event name, event date, and submitting it
+* before it starts, it prompts the admin to let the slave laptops connect
+* as slave laptops connect and registers, it will show up live on the admin side.
+* once everyone is done connecting, admin can select the final laptops to be used for the event and it will start the event properly, starting the timer and putting the slave laptops into the registration page automatically
+* there should be an edit event function somewhere after the fact just to correct the proper naming
+* 
+
+
+
+
 
 
 
