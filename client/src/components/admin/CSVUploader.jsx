@@ -1,28 +1,37 @@
-import React from 'react';
-import { UploadCloud } from 'lucide-react';
+import React from "react";
+import { UploadCloud } from "lucide-react";
 
 // Replace with your actual Master Laptop IP
-const MASTER_IP = '192.168.0.84'; 
+const MASTER_IP = "192.168.0.84";
 
 const CSVUploader = ({ onUpload }) => {
-  
   const uploadFileToServer = async (file) => {
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append("file", file);
 
-    console.log("📤 Sending file to backend:", `http://${MASTER_IP}:5000/api/admin/upload-masterlist`);
+    console.log(
+      "📤 Sending file to backend:",
+      `http://${MASTER_IP}:5000/api/admin/upload-masterlist`,
+    );
 
     try {
-      const response = await fetch(`http://${MASTER_IP}:5000/api/admin/upload-masterlist`, {
-        method: 'POST',
-        body: formData,
-      });
-      
+      const response = await fetch(
+        `http://${MASTER_IP}:5000/api/admin/upload-masterlist`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+
       const result = await response.json();
-      
+
       if (result.success) {
-        console.log("✅ Server processed CSV successfully:", result.count, "rows");
-        if (onUpload) onUpload(result.count); 
+        console.log(
+          "✅ Server processed CSV successfully:",
+          result.count,
+          "rows",
+        );
+        if (onUpload) onUpload(result.count);
       } else {
         console.error("❌ Server Error:", result.error);
         alert("Server failed to process CSV: " + result.error);
@@ -45,16 +54,18 @@ const CSVUploader = ({ onUpload }) => {
         <UploadCloud className="text-bank-accent" size={40} />
       </div>
       <div className="text-center px-4">
-        <p className="text-bank-cream font-bold">Drop CSV here or click to browse</p>
+        <p className="text-bank-cream font-bold">
+          Drop CSV here or click to browse
+        </p>
         <p className="text-[10px] text-bank-muted uppercase font-black tracking-widest mt-1">
           Masterlist template required
         </p>
       </div>
-      <input 
-        type="file" 
+      <input
+        type="file"
         accept=".xlsx, .xls"
-        className="hidden" 
-        onChange={handleFileChange} 
+        className="hidden"
+        onChange={handleFileChange}
       />
     </label>
   );

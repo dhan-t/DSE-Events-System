@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Search } from 'lucide-react';
+import React, { useState, useEffect } from "react";
+import { Search } from "lucide-react";
 
 // ❗ Make sure 'searchProvider' is added to this list of props:
 const UserSearch = ({ onSelect, disabled, searchProvider }) => {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [activeIndex, setActiveIndex] = useState(-1);
 
@@ -27,24 +27,26 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
   const handleKeyDown = (e) => {
     if (results.length === 0) return;
 
-    if (e.key === 'ArrowDown') {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex(prev => (prev < results.length - 1 ? prev + 1 : prev));
-    } else if (e.key === 'ArrowUp') {
+      setActiveIndex((prev) => (prev < results.length - 1 ? prev + 1 : prev));
+    } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex(prev => (prev > 0 ? prev - 1 : prev));
-    } else if (e.key === 'Enter' && activeIndex !== -1) {
+      setActiveIndex((prev) => (prev > 0 ? prev - 1 : prev));
+    } else if (e.key === "Enter" && activeIndex !== -1) {
       e.preventDefault();
       onSelect(results[activeIndex]);
-      setQuery('');
+      setQuery("");
     }
   };
 
   return (
     <div className="relative w-full">
-      <div className={`flex items-center bg-bank-surface border border-bank-border rounded-full px-6 py-4 transition-all focus-within:ring-2 focus-within:ring-bank-accent focus-within:bg-bank-hover ${disabled ? 'opacity-50 grayscale' : ''}`}>
+      <div
+        className={`flex items-center bg-bank-surface border border-bank-border rounded-full px-6 py-4 transition-all focus-within:ring-2 focus-within:ring-bank-accent focus-within:bg-bank-hover ${disabled ? "opacity-50 grayscale" : ""}`}
+      >
         <Search className="text-bank-muted mr-4" size={24} />
-        <input 
+        <input
           type="text"
           className="bg-transparent border-none outline-none text-xl text-bank-cream placeholder:text-bank-muted w-full"
           placeholder="Enter ID or Name..."
@@ -58,21 +60,26 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
       {results.length > 0 && !disabled && (
         <div className="absolute top-full left-0 right-0 mt-2 bg-bank-surface border border-bank-border rounded-[28px] overflow-hidden shadow-2xl z-40">
           {results.map((user, index) => (
-            <button 
+            <button
               // 1. CHANGE: Use clientId as the key (id can be empty, clientId is unique)
-              key={user.clientId} 
-              onClick={() => { onSelect(user); setQuery(''); }}
+              key={user.clientId}
+              onClick={() => {
+                onSelect(user);
+                setQuery("");
+              }}
               onMouseEnter={() => setActiveIndex(index)}
               className={`w-full p-6 text-left transition-all flex justify-between items-center group
-                ${index === activeIndex ? 'bg-bank-accent text-bank-bg shadow-inner' : 'hover:bg-bank-hover text-bank-cream'}`}
+                ${index === activeIndex ? "bg-bank-accent text-bank-bg shadow-inner" : "hover:bg-bank-hover text-bank-cream"}`}
             >
               <div>
                 {/* Displays the bank client's full name */}
                 <p className="text-lg font-bold">{user.name}</p>
-                
-                <p className={`text-xs italic ${index === activeIndex ? 'text-bank-bg/70' : 'text-bank-muted'}`}>
+
+                <p
+                  className={`text-xs italic ${index === activeIndex ? "text-bank-bg/70" : "text-bank-muted"}`}
+                >
                   {/* 2. CHANGE: Handle the "No ID" scenario visually */}
-                  {user.dept} • {user.id || "NON-EMPLOYEE"} 
+                  {user.dept} • {user.id || "NON-EMPLOYEE"}
                 </p>
               </div>
 
