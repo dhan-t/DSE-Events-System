@@ -17,6 +17,7 @@ import {
   Trash2,
   LayoutDashboard,
   Globe,
+  Loader2,
 } from "lucide-react";
 import {
   LineChart,
@@ -29,11 +30,9 @@ import {
 } from "recharts";
 import io from "socket.io-client";
 
-// Use the local network IP of your Master Laptop here
-const socket = io("http://localhost:5000");
-
 const AdminPage = () => {
-  // --- STATE MANAGEMENT ---
+  // --- 1. STATE MANAGEMENT ---
+  const [isSyncing, setIsSyncing] = useState(true); // 👈 THE Mount-Sync gatekeeper
   const [eventSettings, setEventSettings] = useState({
     eventName: "",
     eventDate: "",
@@ -47,70 +46,122 @@ const AdminPage = () => {
   });
   const [attendees, setAttendees] = useState([]);
   const [machines, setMachines] = useState([]);
+  const [machineHistory, setMachineHistory] = useState([]);
   const [chartData, setChartData] = useState([]);
   const [showEndModal, setShowEndModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form State for New Event
   const [formName, setFormName] = useState("");
   const [formDate, setFormDate] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
+  const socketRef = useRef(null);
 
-  // --- LIFECYCLE EFFECTS ---
+  // Auto-set event date to today
   useEffect(() => {
-    fetchInitialData();
+    const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD format
+    setFormDate(today);
+  }, []);
 
-    // Socket Listeners
-    socket.on("new_registration", (newUser) => {
-      setAttendees((prev) => [newUser, ...prev]);
-    });
+  // --- 2. THE MOUNT-SYNC PATTERN ---
+  useEffect(() => {
+    const performMountSync = async () => {
+      try {
+        // 1. Initialize socket FIRST
+        socketRef.current = io("http://localhost:5000");
 
-    socket.on("update_machines", (data) => setMachines(data));
+        // 2. Set up socket listeners BEFORE any emissions
+        socketRef.current.on("new_registration", (newUser) => {
+          setAttendees((prev) => [newUser, ...prev]);
+        });
 
-    socket.on("status_change", (data) => {
-      setEventSettings((prev) => ({ ...prev, eventStatus: data.status }));
-      if (data.status === "empty") {
-        // Reset local UI states on system wipe
-        setAttendees([]);
-        setChartData([]);
+        socketRef.current.on("update_machines", (data) => {
+          console.log("🔧 Machines Updated:", data);
+          setMachines(data);
+        });
+
+        socketRef.current.on("status_change", (data) => {
+          console.log("📊 Status Changed:", data.status);
+          setEventSettings((prev) => ({ ...prev, eventStatus: data.status }));
+          if (data.status === "empty") {
+            setAttendees([]);
+            setChartData([]);
+          }
+        });
+
+        // 3. Wait for socket to be ready before proceeding
+        socketRef.current.on("connect", () => {
+          console.log("✅ Admin Socket Connected");
+          // Request fresh machine list
+          socketRef.current.emit("get_active_machines");
+        });
+
+        // 4. Fetch event state from server
+        const res = await fetch(
+          "http://localhost:5000/api/admin/current-state",
+        );
+        const data = await res.json();
+
+        console.log("📡 Current State from Server:", data);
+
+        setEventSettings({
+          eventName: data.eventName || "",
+          eventDate: data.eventDate || "",
+          eventStatus: data.eventStatus || "empty",
+        });
+        setMachines(data.activeMachines || []);
+
+        const historyRes = await fetch(
+          "http://localhost:5000/api/admin/machine-history",
+        );
+        if (historyRes.ok) {
+          const historyData = await historyRes.json();
+          setMachineHistory(historyData);
+        }
+
+        // If an event is already running, fetch the attendee list
+        if (data.eventStatus !== "empty") {
+          const regRes = await fetch(
+            "http://localhost:5000/api/admin/registrations",
+          );
+          const regData = await regRes.json();
+          setAttendees(regData.filter((g) => g.attended === 1).reverse());
+        }
+      } catch (err) {
+        console.error("❌ Mount Sync Failed:", err);
+      } finally {
+        setIsSyncing(false); // 👈 Release the gatekeeper
       }
-    });
+    };
 
-    // Background Stats Ticker
-    const interval = setInterval(async () => {
-      if (
-        eventSettings.eventStatus === "active" ||
-        eventSettings.eventStatus === "ended"
-      ) {
+    performMountSync();
+
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.off("new_registration");
+        socketRef.current.off("update_machines");
+        socketRef.current.off("status_change");
+        socketRef.current.off("connect");
+        socketRef.current.disconnect();
+      }
+    };
+  }, []);
+
+  // Separate Effect for the Stats Ticker
+  useEffect(() => {
+    if (
+      eventSettings.eventStatus === "active" ||
+      eventSettings.eventStatus === "ended"
+    ) {
+      const interval = setInterval(async () => {
         const res = await fetch("http://localhost:5000/api/admin/stats");
         const data = await res.json();
         setStats(data);
-      }
-    }, 1000);
-
-    return () => {
-      socket.off("new_registration");
-      socket.off("update_machines");
-      socket.off("status_change");
-      clearInterval(interval);
-    };
+      }, 1000);
+      return () => clearInterval(interval);
+    }
   }, [eventSettings.eventStatus]);
 
-  const fetchInitialData = async () => {
-    const setRes = await fetch("http://localhost:5000/api/admin/settings");
-    const settings = await setRes.json();
-    setEventSettings(settings);
-
-    if (settings.eventStatus !== "empty") {
-      const regRes = await fetch(
-        "http://localhost:5000/api/admin/registrations",
-      );
-      const data = await regRes.json();
-      setAttendees(data.filter((g) => g.attended === 1).reverse());
-    }
-  };
-
-  // --- EVENT ACTIONS ---
+  // --- 3. ACTIONS ---
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     if (!selectedFile || !formName || !formDate)
@@ -132,9 +183,24 @@ const AdminPage = () => {
       );
       const data = await res.json();
       if (data.success) {
-        fetchInitialData();
+        // Fetch the latest state from the server (includes new status: "waiting")
+        const stateRes = await fetch(
+          "http://localhost:5000/api/admin/current-state",
+        );
+        const stateData = await stateRes.json();
+        setEventSettings({
+          eventName: stateData.eventName || formName,
+          eventDate: stateData.eventDate || formDate,
+          eventStatus: stateData.eventStatus || "waiting",
+        });
+        setMachines(stateData.activeMachines || []);
+        // Reset form after successful upload
+        setFormName("");
+        setFormDate("");
+        setSelectedFile(null);
       }
     } catch (err) {
+      console.error("Upload Error:", err);
       alert("Failed to initialize event.");
     } finally {
       setIsLoading(false);
@@ -145,7 +211,6 @@ const AdminPage = () => {
     await fetch("http://localhost:5000/api/admin/start-event", {
       method: "POST",
     });
-    fetchInitialData();
   };
 
   const handleEndEvent = async () => {
@@ -153,12 +218,40 @@ const AdminPage = () => {
       method: "POST",
     });
     setShowEndModal(false);
-    fetchInitialData();
   };
+
+  const handleGenerateReport = async () => {
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/admin/generate-report",
+        {
+          method: "POST",
+        },
+      );
+      if (!response.ok) throw new Error("Report generation failed");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${sanitizeFileName(eventSettings.eventName)}_report_${new Date().getTime()}.pdf`;
+      link.click();
+    } catch (err) {
+      console.error("Report generation error:", err);
+      alert("Failed to generate report");
+    }
+  };
+
+  const sanitizeFileName = (name) =>
+    (name || "report")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
 
   const handleResetSystem = async () => {
     if (
-      window.confirm("CRITICAL: This will wipe all data and photos. Proceed?")
+      window.confirm(
+        "Ready for a new event? The current event will be archived, and you can upload a new masterlist.",
+      )
     ) {
       await fetch("http://localhost:5000/api/admin/reset-system", {
         method: "POST",
@@ -166,12 +259,25 @@ const AdminPage = () => {
       setEventSettings({ eventName: "", eventDate: "", eventStatus: "empty" });
       setFormName("");
       setFormDate("");
+      setSelectedFile(null);
     }
   };
 
-  // --- RENDER LOGIC ---
+  // --- 4. RENDER LOGIC ---
 
-  // 1. ONBOARDING VIEW (When status is 'empty')
+  // A. SYNCING STATE (Prevents UI Flicker)
+  if (isSyncing) {
+    return (
+      <div className="min-h-screen bg-bank-bg flex flex-col items-center justify-center text-bank-muted">
+        <Loader2 className="animate-spin mb-4" size={48} />
+        <p className="font-bold tracking-widest uppercase text-xs">
+          Syncing with Server...
+        </p>
+      </div>
+    );
+  }
+
+  // B. ONBOARDING VIEW
   if (eventSettings.eventStatus === "empty") {
     return (
       <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6 animate-in fade-in duration-700">
@@ -241,10 +347,154 @@ const AdminPage = () => {
     );
   }
 
-  // 2. MAIN DASHBOARD (Lobby, Active, or Ended)
+  // B+. WAITING VIEW (Machines registered, waiting for event start)
+  if (eventSettings.eventStatus === "waiting") {
+    return (
+      <div className="min-h-screen bg-bank-bg p-8 text-bank-cream space-y-8 animate-in fade-in duration-500">
+        <div className="text-center mb-10">
+          <h1 className="text-4xl font-black tracking-tight mb-2">
+            {eventSettings.eventName}
+          </h1>
+          <p className="text-bank-muted font-medium mb-6">
+            {eventSettings.eventDate}
+          </p>
+          <div className="inline-block px-4 py-2 bg-bank-accent/10 border border-bank-accent rounded-full">
+            <span className="text-bank-accent font-black uppercase tracking-widest text-sm">
+              ⏳ Waiting for Event Start
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+          {/* Connected Machines */}
+          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
+            <div className="flex items-center gap-3 mb-8">
+              <Monitor size={24} className="text-bank-accent" />
+              <h2 className="text-2xl font-black uppercase tracking-wider">
+                Connected Machines
+              </h2>
+              <span className="ml-auto bg-bank-accent/20 text-bank-accent px-3 py-1 rounded-full font-bold text-xs">
+                {machines.length} Ready
+              </span>
+            </div>
+            <div className="space-y-3">
+              {machines.length > 0 ? (
+                machines.map((machine) => (
+                  <div
+                    key={machine.id}
+                    className="p-4 bg-bank-bg/50 border border-bank-border/30 rounded-xl hover:border-bank-accent/50 transition-all"
+                  >
+                    <p className="font-bold text-bank-cream">
+                      {machine.stationId}
+                    </p>
+                    {machine.nickname && (
+                      <p className="text-bank-muted text-sm mt-1">
+                        Owner: {machine.nickname}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between mt-2 text-[10px]">
+                      <span className="text-bank-muted">{machine.ip}</span>
+                      <span className="text-bank-muted">
+                        {machine.connectedAt}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="p-6 text-center text-bank-muted">
+                  <p className="text-sm font-medium">
+                    Waiting for machines to connect...
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-8 p-6 bg-bank-surface border border-bank-border rounded-[32px]">
+              <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-4">
+                Recent Machine History
+              </h3>
+              {machineHistory.length > 0 ? (
+                <div className="space-y-3">
+                  {machineHistory.slice(0, 5).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-2xl bg-bank-bg/70 p-4"
+                    >
+                      <p className="text-sm font-bold text-bank-cream">
+                        {entry.stationId}
+                      </p>
+                      {entry.nickname && (
+                        <p className="text-xs text-bank-muted">
+                          Owner: {entry.nickname}
+                        </p>
+                      )}
+                      <p className="text-[10px] text-bank-muted mt-1">
+                        {entry.action} •{" "}
+                        {new Date(entry.timestamp).toLocaleString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-bank-muted">
+                  No terminal history recorded yet.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Event Info & Start Button */}
+          <div className="space-y-6">
+            <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
+              <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-6">
+                Event Details
+              </h3>
+              <div className="space-y-4">
+                <div className="pb-4 border-b border-bank-border/30">
+                  <p className="text-bank-muted text-xs font-medium mb-1">
+                    Event Name
+                  </p>
+                  <p className="font-bold text-lg">{eventSettings.eventName}</p>
+                </div>
+                <div className="pb-4 border-b border-bank-border/30">
+                  <p className="text-bank-muted text-xs font-medium mb-1">
+                    Event Date
+                  </p>
+                  <p className="font-bold text-lg">{eventSettings.eventDate}</p>
+                </div>
+                <div>
+                  <p className="text-bank-muted text-xs font-medium mb-1">
+                    Masterlist Loaded
+                  </p>
+                  <p className="text-bank-accent font-bold">✓ Ready</p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleStartEvent}
+              className="w-full py-6 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl flex items-center justify-center gap-3"
+            >
+              <Play size={20} fill="currentColor" />
+              Start Event
+            </button>
+
+            <button
+              onClick={handleResetSystem}
+              className="w-full py-3 bg-bank-bg border border-bank-border text-bank-muted font-black uppercase tracking-widest rounded-2xl hover:border-red-500 hover:text-red-500 transition-all flex items-center justify-center gap-2"
+            >
+              <Trash2 size={16} />
+              Reset System
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // C. MAIN DASHBOARD
   return (
     <div className="min-h-screen bg-bank-bg p-8 text-bank-cream space-y-10 animate-in fade-in duration-500">
-      {/* HEADER */}
       <header className="flex justify-between items-start">
         <div>
           <h1 className="text-4xl font-bold tracking-tight">
@@ -273,7 +523,6 @@ const AdminPage = () => {
         )}
       </header>
 
-      {/* DASHBOARD STATS (Visible in Active/Ended) */}
       {eventSettings.eventStatus !== "waiting" && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <StatCard
@@ -300,9 +549,7 @@ const AdminPage = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        {/* CENTER COLUMN: Feed or Chart */}
         <div className="lg:col-span-2 space-y-10">
-          {/* CHART */}
           <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
             <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-8">
               Registration Flow (Per Minute)
@@ -346,7 +593,6 @@ const AdminPage = () => {
             </div>
           </div>
 
-          {/* TABLE */}
           <div className="bg-bank-surface border border-bank-border rounded-[32px] overflow-hidden">
             <div className="p-6 border-b border-bank-border flex justify-between items-center">
               <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted">
@@ -391,16 +637,10 @@ const AdminPage = () => {
                       </td>
                       <td className="p-4 flex gap-2">
                         {guest.photoPath && (
-                          <div
-                            className="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_8px_rgba(34,197,94,0.5)]"
-                            title="Photo OK"
-                          />
+                          <div className="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_8px_rgba(34,197,94,0.5)]" />
                         )}
                         {guest.sigPath && (
-                          <div
-                            className="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]"
-                            title="Sig OK"
-                          />
+                          <div className="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
                         )}
                       </td>
                       <td className="p-4 text-[10px] font-mono text-bank-muted">
@@ -424,9 +664,7 @@ const AdminPage = () => {
           </div>
         </div>
 
-        {/* SIDE COLUMN: Machines & Controls */}
         <div className="space-y-6">
-          {/* MACHINES AVAILABLE */}
           <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6">
             <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-6 flex items-center gap-2">
               <Monitor size={14} /> Connected Terminals
@@ -435,7 +673,7 @@ const AdminPage = () => {
               {machines.map((m) => (
                 <div
                   key={m.id}
-                  className="p-4 bg-bank-bg rounded-2xl border border-bank-border flex items-center justify-between group"
+                  className="p-4 bg-bank-bg rounded-2xl border border-bank-border flex items-center justify-between"
                 >
                   <div>
                     <p className="font-bold text-bank-cream text-sm">
@@ -445,9 +683,7 @@ const AdminPage = () => {
                       {m.ip}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-bank-accent rounded-full animate-pulse" />
-                  </div>
+                  <span className="w-2 h-2 bg-bank-accent rounded-full animate-pulse" />
                 </div>
               ))}
               {machines.length === 0 && (
@@ -458,12 +694,42 @@ const AdminPage = () => {
             </div>
           </div>
 
-          {/* QUICK ACTIONS */}
+          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6 space-y-4">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-4 flex items-center gap-2">
+              <Monitor size={14} /> Terminal History
+            </h3>
+            {machineHistory.length > 0 ? (
+              <div className="space-y-2 max-h-64 overflow-y-auto text-[10px]">
+                {machineHistory.slice(0, 10).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="p-3 bg-bank-bg/70 rounded-xl border border-bank-border/30"
+                  >
+                    <p className="font-bold text-bank-cream">
+                      {entry.stationId}
+                    </p>
+                    {entry.nickname && (
+                      <p className="text-[9px] text-bank-muted">
+                        Owner: {entry.nickname}
+                      </p>
+                    )}
+                    <p className="text-[9px] text-bank-muted/70 mt-1">
+                      {entry.action === "connected" ? "🔗" : "❌"}{" "}
+                      {entry.action} •{" "}
+                      {new Date(entry.timestamp).toLocaleTimeString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[10px] text-bank-muted">No terminal history</p>
+            )}
+          </div>
+
           <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6 space-y-4">
             <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-2">
               Event Controls
             </h3>
-
             <ActionButton
               icon={FileDown}
               label="Export Attendance"
@@ -472,29 +738,34 @@ const AdminPage = () => {
                   "http://localhost:5000/api/admin/export/csv")
               }
             />
-
             {eventSettings.eventStatus === "active" && (
-              <button
-                onClick={() => setShowEndModal(true)}
-                className="w-full flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/20 text-red-500 rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all shadow-lg shadow-red-500/10"
-              >
-                <Power size={18} /> End Registration
-              </button>
+              <>
+                <button
+                  onClick={() => handleGenerateReport()}
+                  className="w-full flex items-center gap-3 p-4 bg-bank-accent/10 border border-bank-accent/20 text-bank-accent rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-bank-accent hover:text-bank-bg transition-all"
+                >
+                  <FileText size={18} /> Generate Report
+                </button>
+                <button
+                  onClick={() => setShowEndModal(true)}
+                  className="w-full flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/20 text-red-500 rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all"
+                >
+                  <Power size={18} /> End Registration
+                </button>
+              </>
             )}
-
             {eventSettings.eventStatus === "ended" && (
               <button
                 onClick={handleResetSystem}
                 className="w-full flex items-center gap-3 p-4 bg-bank-muted/10 border border-bank-border text-bank-muted rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-bank-cream hover:text-bank-bg transition-all"
               >
-                <Trash2 size={18} /> Wipe & New Event
+                <Trash2 size={18} /> New Event
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* END EVENT MODAL */}
       {showEndModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-6">
           <div className="bg-bank-surface border border-bank-border rounded-[40px] p-10 w-full max-w-md shadow-2xl text-center animate-in zoom-in-95">
@@ -505,13 +776,13 @@ const AdminPage = () => {
               Terminate Event?
             </h3>
             <p className="text-bank-muted text-sm mb-8 leading-relaxed font-medium">
-              This will lock all connected laptops and stop the registration
-              process. Make sure everyone in the queue has finished.
+              This will lock all connected laptops and stop registration. Ensure
+              everyone in queue is finished.
             </p>
             <div className="flex flex-col gap-3">
               <button
                 onClick={handleEndEvent}
-                className="w-full py-5 bg-red-500 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-red-600 shadow-xl transition-all"
+                className="w-full py-5 bg-red-500 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-red-600 transition-all shadow-xl"
               >
                 Yes, End Registration
               </button>
@@ -529,8 +800,7 @@ const AdminPage = () => {
   );
 };
 
-// --- HELPER COMPONENTS ---
-
+// --- HELPERS ---
 const StatCard = ({ icon: Icon, label, value }) => (
   <div className="bg-bank-surface border border-bank-border p-6 rounded-[32px] flex items-center gap-6 shadow-xl">
     <div className="p-4 bg-bank-bg rounded-2xl text-bank-accent">

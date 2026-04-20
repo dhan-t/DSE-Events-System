@@ -59,38 +59,48 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
 
       {results.length > 0 && !disabled && (
         <div className="absolute top-full left-0 right-0 mt-2 bg-bank-surface border border-bank-border rounded-[28px] overflow-hidden shadow-2xl z-40">
-          {results.map((user, index) => (
-            <button
-              // 1. CHANGE: Use clientId as the key (id can be empty, clientId is unique)
-              key={user.clientId}
-              onClick={() => {
-                onSelect(user);
-                setQuery("");
-              }}
-              onMouseEnter={() => setActiveIndex(index)}
-              className={`w-full p-6 text-left transition-all flex justify-between items-center group
-                ${index === activeIndex ? "bg-bank-accent text-bank-bg shadow-inner" : "hover:bg-bank-hover text-bank-cream"}`}
-            >
-              <div>
-                {/* Displays the bank client's full name */}
-                <p className="text-lg font-bold">{user.name}</p>
+          {results.map((user, index) => {
+            const isClaimed = user.attended === 1;
+            return (
+              <button
+                key={user.clientId}
+                onClick={() => {
+                  if (!isClaimed) {
+                    onSelect(user);
+                    setQuery("");
+                  }
+                }}
+                onMouseEnter={() => setActiveIndex(index)}
+                disabled={isClaimed}
+                className={`w-full p-6 text-left transition-all flex justify-between items-center group
+                  ${isClaimed ? "bg-bank-bg/50 opacity-50 cursor-not-allowed text-bank-muted" : index === activeIndex ? "bg-bank-accent text-bank-bg shadow-inner" : "hover:bg-bank-hover text-bank-cream"}`}
+              >
+                <div>
+                  <p
+                    className={`text-lg font-bold ${isClaimed ? "line-through" : ""}`}
+                  >
+                    {user.name}
+                  </p>
 
-                <p
-                  className={`text-xs italic ${index === activeIndex ? "text-bank-bg/70" : "text-bank-muted"}`}
-                >
-                  {/* 2. CHANGE: Handle the "No ID" scenario visually */}
-                  {user.dept} • {user.id || "NON-EMPLOYEE"}
-                </p>
-              </div>
+                  <p
+                    className={`text-xs italic ${index === activeIndex && !isClaimed ? "text-bank-bg/70" : "text-bank-muted"}`}
+                  >
+                    {user.dept} • {user.id || "NON-EMPLOYEE"}
+                  </p>
+                </div>
 
-              {/* 3. Visual Hint for Keyboard Users */}
-              {index === activeIndex && (
-                <span className="text-[10px] font-black uppercase tracking-tighter opacity-80">
-                  Press Enter to Select
-                </span>
-              )}
-            </button>
-          ))}
+                {isClaimed ? (
+                  <span className="text-[10px] font-black uppercase tracking-tighter bg-red-500/20 text-red-400 px-3 py-1 rounded-full">
+                    Already Claimed
+                  </span>
+                ) : index === activeIndex ? (
+                  <span className="text-[10px] font-black uppercase tracking-tighter opacity-80">
+                    Press Enter to Select
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

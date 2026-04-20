@@ -25,7 +25,7 @@ const Machine = () => {
   }, []);
   const handleJoin = () => {
     if (!nickname) return alert("Enter your name!");
-    const stationId = `STATION-${Math.floor(Math.random() * 90 + 10)} "${nickname.toUpperCase()}"`;
+    const stationId = `${nickname} Device`;
 
     // Save to local storage so RegistrationForm can use it
     localStorage.setItem("stationId", stationId);
