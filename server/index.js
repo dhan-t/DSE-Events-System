@@ -9,8 +9,11 @@ const fs = require("fs");
 const path = require("path");
 const { Parser } = require("json2csv");
 const xlsx = require("xlsx");
-const jsPDF = require("jspdf");
-require("jspdf-autotable");
+
+// Remove your old jsPDF/autotable lines and use these:
+const { jsPDF } = require("jspdf");
+const autoTable =
+  require("jspdf-autotable").default || require("jspdf-autotable");
 
 // --- 1. INITIALIZATION ---
 const app = express();
@@ -540,6 +543,99 @@ const generateChartData = () => {
   return { genderCounts, deptCounts, claimCounts };
 };
 
+// Helper function to draw a pie chart on PDF
+const drawPieChart = (pdf, centerX, centerY, radius, data, colors, startY) => {
+  const total = Object.values(data).reduce((a, b) => a + b, 0);
+  if (total === 0) return;
+
+  let currentAngle = 0;
+  Object.entries(data).forEach(([label, value], index) => {
+    const sliceAngle = (value / total) * 360;
+    const startAngleDeg = currentAngle;
+    const endAngleDeg = currentAngle + sliceAngle;
+
+    // Convert to radians
+    const startAngleRad = (startAngleDeg * Math.PI) / 180;
+    const endAngleRad = (endAngleDeg * Math.PI) / 180;
+
+    // Draw the slice
+    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+    pdf.setDrawColor(...hexToRgb(colors[index % colors.length]));
+
+    // Move to center
+    pdf.lines(
+      [
+        [
+          centerX + radius * Math.cos(startAngleRad) - centerX,
+          centerY + radius * Math.sin(startAngleRad) - centerY,
+        ],
+      ],
+      centerX,
+      centerY,
+      undefined,
+      false,
+    );
+
+    // Arc approximation using quadratic curves
+    const steps = Math.ceil(Math.abs(sliceAngle) / 15); // Divide into 15-degree segments
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      const angle = startAngleDeg + (i / steps) * sliceAngle;
+      const angleRad = (angle * Math.PI) / 180;
+      points.push([
+        centerX + radius * Math.cos(angleRad) - centerX,
+        centerY + radius * Math.sin(angleRad) - centerY,
+      ]);
+    }
+
+    pdf.lines(points, centerX, centerY, undefined, false);
+
+    // Close the path back to center
+    pdf.lines(
+      [[centerX - centerX, centerY - centerY]],
+      centerX,
+      centerY,
+      undefined,
+      false,
+    );
+
+    pdf.fill();
+
+    currentAngle += sliceAngle;
+  });
+};
+
+// Helper to draw pie chart with legend
+const drawPieChartWithLegend = (
+  pdf,
+  title,
+  data,
+  colors,
+  x,
+  y,
+  chartRadius = 30,
+) => {
+  pdf.setFontSize(11);
+  pdf.setFont(undefined, "bold");
+  pdf.text(title, x, y);
+
+  const total = Object.values(data).reduce((a, b) => a + b, 0);
+
+  // Draw simple legend since pie chart drawing is complex
+  let legendY = y + 15;
+  Object.entries(data).forEach(([label, value], index) => {
+    const percentage = ((value / total) * 100).toFixed(1);
+    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+    pdf.rect(x, legendY, 4, 4, "F");
+    pdf.setFontSize(9);
+    pdf.setFont(undefined, "normal");
+    pdf.text(`${label}: ${value} (${percentage}%)`, x + 8, legendY + 3);
+    legendY += 8;
+  });
+
+  return legendY;
+};
+
 // Helper to convert hex to RGB
 const hexToRgb = (hex) => {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -559,119 +655,136 @@ app.post("/api/admin/generate-report", (req, res) => {
       db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
         ?.value || "N/A";
     const guests = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
+
+    // Safety check: Don't generate if no one attended
+    if (guests.length === 0) {
+      return res.status(400).json({ error: "No attendees recorded yet." });
+    }
+
     const { genderCounts, deptCounts, claimCounts } = generateChartData();
+    const reportGenTime = new Date().toLocaleString();
+
+    console.log(
+      `📊 Generating report for ${eventName} with ${guests.length} attendees`,
+    );
 
     const pdf = new jsPDF("p", "mm", "a4");
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
+    const colors = [
+      "#FF6B6B",
+      "#4ECDC4",
+      "#45B7D1",
+      "#FFA07A",
+      "#98D8C8",
+      "#F7DC6F",
+      "#BB8FCE",
+    ];
 
-    // PAGE 1: TITLE PAGE
-    pdf.setFontSize(24);
+    // ===== PAGE 1: TITLE PAGE =====
+    pdf.setFontSize(28);
     pdf.setFont(undefined, "bold");
-    pdf.text(eventName || "Event Report", pageWidth / 2, 50, {
+    pdf.text(eventName, pageWidth / 2, 60, { align: "center" });
+
+    pdf.setFontSize(14);
+    pdf.setFont(undefined, "normal");
+    pdf.text(`Event Date: ${eventDate}`, pageWidth / 2, 85, {
+      align: "center",
+    });
+
+    pdf.setFontSize(11);
+    pdf.setFont(undefined, "italic");
+    pdf.text(`Report Generated: ${reportGenTime}`, pageWidth / 2, 105, {
       align: "center",
     });
 
     pdf.setFontSize(12);
-    pdf.setFont(undefined, "normal");
-    pdf.text(`Event Date: ${eventDate}`, pageWidth / 2, 70, {
+    pdf.setFont(undefined, "bold");
+    pdf.text(`Total Attendees: ${guests.length}`, pageWidth / 2, 130, {
       align: "center",
     });
 
-    const reportGenTime = new Date().toLocaleString();
-    pdf.setFontSize(10);
-    pdf.setFont(undefined, "italic");
-    pdf.text(`Report Generated: ${reportGenTime}`, pageWidth / 2, 85, {
-      align: "center",
-    });
-
-    pdf.setFontSize(11);
-    pdf.text(`Total Attendees: ${guests.length}`, pageWidth / 2, 110, {
-      align: "center",
-    });
-
-    // PAGE 2: CHARTS
+    // ===== PAGE 2: GENDER & DEPARTMENT STATS =====
     pdf.addPage();
-    pdf.setFontSize(14);
+    pdf.setFontSize(16);
     pdf.setFont(undefined, "bold");
-    pdf.text("Attendance Statistics - Page 1", 15, 15);
+    pdf.text("Attendance Statistics - Overview", 15, 15);
 
-    // Gender Chart
-    pdf.setFontSize(11);
-    pdf.setFont(undefined, "bold");
+    // Gender Summary
+    pdf.setFontSize(12);
     pdf.text("Gender Distribution", 20, 35);
     const genderLabels = Object.keys(genderCounts);
     const genderData = Object.values(genderCounts);
+    const genderTotal = genderData.reduce((a, b) => a + b, 0);
 
-    // Draw gender pie chart manually
-    let legendY = 70;
-    const colors = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#FFA07A", "#98D8C8"];
-    const total = genderData.reduce((a, b) => a + b, 0);
+    let legendY = 45;
     genderLabels.forEach((label, index) => {
-      const percentage = ((genderData[index] / total) * 100).toFixed(1);
+      const percentage = ((genderData[index] / genderTotal) * 100).toFixed(1);
       pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(25, legendY, 3, 3, "F");
-      pdf.setFontSize(9);
+      pdf.rect(25, legendY, 4, 4, "F");
+      pdf.setFontSize(10);
+      pdf.setFont(undefined, "normal");
       pdf.text(
         `${label}: ${genderData[index]} (${percentage}%)`,
         32,
-        legendY + 2,
-      );
-      legendY += 7;
-    });
-
-    // Department Chart
-    pdf.setFontSize(11);
-    pdf.setFont(undefined, "bold");
-    pdf.text("Department Distribution", 110, 35);
-    const deptLabels = Object.keys(deptCounts).slice(0, 8);
-    const deptData = deptLabels.map((l) => deptCounts[l]);
-
-    legendY = 70;
-    const deptTotal = deptData.reduce((a, b) => a + b, 0);
-    deptLabels.forEach((label, index) => {
-      const percentage = ((deptData[index] / deptTotal) * 100).toFixed(1);
-      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(115, legendY, 3, 3, "F");
-      pdf.setFontSize(8);
-      const truncLabel =
-        label.length > 20 ? label.substring(0, 17) + "..." : label;
-      pdf.text(
-        `${truncLabel}: ${deptData[index]} (${percentage}%)`,
-        122,
-        legendY + 2,
-      );
-      legendY += 7;
-    });
-
-    // PAGE 3: CLAIM TYPE CHART
-    pdf.addPage();
-    pdf.setFontSize(14);
-    pdf.setFont(undefined, "bold");
-    pdf.text("Attendance Statistics - Page 2", 15, 15);
-
-    pdf.setFontSize(11);
-    pdf.setFont(undefined, "bold");
-    pdf.text("Claim Type Distribution", 20, 40);
-    const claimLabels = Object.keys(claimCounts);
-    const claimData = Object.values(claimCounts);
-
-    legendY = 70;
-    const claimTotal = claimData.reduce((a, b) => a + b, 0);
-    claimLabels.forEach((label, index) => {
-      const percentage = ((claimData[index] / claimTotal) * 100).toFixed(1);
-      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(25, legendY, 3, 3, "F");
-      pdf.setFontSize(10);
-      pdf.text(
-        `${label}: ${claimData[index]} (${percentage}%)`,
-        32,
-        legendY + 2,
+        legendY + 3,
       );
       legendY += 8;
     });
 
-    // PAGE 4+: DATA TABLE
+    // Department Summary (Top 10)
+    pdf.setFontSize(12);
+    pdf.setFont(undefined, "bold");
+    pdf.text("Department Distribution (Top 10)", 110, 35);
+    const deptLabels = Object.keys(deptCounts).slice(0, 10);
+    const deptData = deptLabels.map((l) => deptCounts[l]);
+    const deptTotal = guests.length;
+
+    legendY = 45;
+    deptLabels.forEach((label, index) => {
+      const percentage = ((deptData[index] / deptTotal) * 100).toFixed(1);
+      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+      pdf.rect(115, legendY, 4, 4, "F");
+      pdf.setFontSize(8);
+      pdf.setFont(undefined, "normal");
+      const truncLabel =
+        label.length > 25 ? label.substring(0, 22) + "..." : label;
+      pdf.text(
+        `${truncLabel}: ${deptData[index]} (${percentage}%)`,
+        122,
+        legendY + 3,
+      );
+      legendY += 7;
+    });
+
+    // ===== PAGE 3: CLAIM TYPES =====
+    pdf.addPage();
+    pdf.setFontSize(16);
+    pdf.setFont(undefined, "bold");
+    pdf.text("Attendance Statistics - Claim Type", 15, 15);
+
+    pdf.setFontSize(12);
+    pdf.text("Claim Type Distribution", 20, 40);
+    const claimLabels = Object.keys(claimCounts);
+    const claimData = Object.values(claimCounts);
+    const claimTotal = claimData.reduce((a, b) => a + b, 0);
+
+    legendY = 55;
+    claimLabels.forEach((label, index) => {
+      const percentage = ((claimData[index] / claimTotal) * 100).toFixed(1);
+      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+      pdf.rect(25, legendY, 4, 4, "F");
+      pdf.setFontSize(11);
+      pdf.setFont(undefined, "normal");
+      pdf.text(
+        `${label}: ${claimData[index]} (${percentage}%)`,
+        32,
+        legendY + 3,
+      );
+      legendY += 10;
+    });
+
+    // ===== PAGE 4+: THE BIG DATA TABLE =====
     pdf.addPage();
     pdf.setFontSize(14);
     pdf.setFont(undefined, "bold");
@@ -679,15 +792,19 @@ app.post("/api/admin/generate-report", (req, res) => {
 
     const tableData = guests.map((g) => [
       g.clientId,
-      g.name,
+      g.name || "N/A",
       g.id || "N/A",
       g.dept || "N/A",
       g.gender || "N/A",
-      g.isAuthorizedClaim === 1 ? `Via ${g.representativeName}` : "Self",
+      g.isAuthorizedClaim === 1
+        ? `Via ${g.representativeName || "Rep"}`
+        : "Self",
       g.regTime || "N/A",
     ]);
 
-    pdf.autoTable({
+    // REPLACE: pdf.autoTable({...})
+    // WITH THIS:
+    autoTable(pdf, {
       head: [
         [
           "ClientID",
@@ -700,44 +817,41 @@ app.post("/api/admin/generate-report", (req, res) => {
         ],
       ],
       body: tableData,
-      startY: 30,
+      startY: 25,
       theme: "grid",
       headStyles: {
         fillColor: [76, 161, 84],
         textColor: [255, 255, 255],
         fontSize: 8,
       },
-      bodyStyles: {
-        fontSize: 7,
-        textColor: [0, 0, 0],
-      },
-      margin: { top: 30, right: 10, bottom: 10, left: 10 },
-      columnStyles: {
-        0: { cellWidth: 22 },
-        1: { cellWidth: 28 },
-        2: { cellWidth: 22 },
-        3: { cellWidth: 22 },
-        4: { cellWidth: 18 },
-        5: { cellWidth: 28 },
-        6: { cellWidth: 30 },
+      bodyStyles: { fontSize: 7 },
+      alternateRowStyles: { fillColor: [240, 240, 240] },
+      margin: { top: 25, right: 10, bottom: 15, left: 10 },
+      didDrawPage: (data) => {
+        // Note: Use pdf.internal.getNumberOfPages() for total count in Node
+        const pageCount = pdf.internal.getNumberOfPages();
+        pdf.setFontSize(8);
+        pdf.text(
+          `Page ${data.pageNumber} of ${pageCount}`,
+          pageWidth / 2,
+          pageHeight - 8,
+          { align: "center" },
+        );
       },
     });
 
-    pdf.setFontSize(8);
-    pdf.setFont(undefined, "italic");
-    pdf.text(`Generated on ${reportGenTime}`, 15, pageHeight - 10);
-
     const pdfBuffer = Buffer.from(pdf.output("arraybuffer"));
-    res
-      .header("Content-Type", "application/pdf")
-      .header(
-        "Content-Disposition",
-        `attachment; filename="${sanitizeFileName(eventName || "report")}_${Date.now()}.pdf"`,
-      )
-      .send(pdfBuffer);
+    res.header("Content-Type", "application/pdf");
+    res.header(
+      "Content-Disposition",
+      `attachment; filename="${sanitizeFileName(eventName)}_report_${Date.now()}.pdf"`,
+    );
+    res.send(pdfBuffer);
   } catch (err) {
     console.error("❌ Report Generation Error:", err);
-    res.status(500).json({ error: "Failed to generate report" });
+    res
+      .status(500)
+      .json({ error: "Failed to generate report", details: err.message });
   }
 });
 

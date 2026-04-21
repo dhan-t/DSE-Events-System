@@ -1,28 +1,35 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import io from "socket.io-client";
+import { SERVER_URL, SOCKET_URL } from "../config/server";
 import RegistrationForm from "../components/registration/RegistrationForm"; // Your UI
 
-const socket = io("http://192.168.1.15:5000"); // Use Master IP
-
 const Machine = () => {
+  const socketRef = useRef(null);
   const [nickname, setNickname] = useState("");
   const [isJoined, setIsJoined] = useState(false);
   const [eventStatus, setEventStatus] = useState("empty"); // empty | waiting | active | ended
 
   useEffect(() => {
-    // Fetch the current status as soon as the volunteer joins
-    fetch("http://192.168.0.84:5000/api/admin/settings")
+    // Initialize socket connection
+    socketRef.current = io(SOCKET_URL);
+
+    // Fetch the current status as soon as the component mounts
+    fetch(`${SERVER_URL}/api/admin/settings`)
       .then((res) => res.json())
       .then((data) => setEventStatus(data.eventStatus));
 
     // Listen for the Admin's "GO" signal
-    socket.on("status_change", (data) => {
+    socketRef.current.on("status_change", (data) => {
       setEventStatus(data.status);
       console.log("🚦 Event Status Updated:", data.status);
     });
 
-    return () => socket.off("status_change");
+    return () => {
+      socketRef.current?.off("status_change");
+      socketRef.current?.disconnect();
+    };
   }, []);
+
   const handleJoin = () => {
     if (!nickname) return alert("Enter your name!");
     const stationId = `${nickname} Device`;
@@ -31,7 +38,7 @@ const Machine = () => {
     localStorage.setItem("stationId", stationId);
 
     // Tell the Admin I'm here
-    socket.emit("register_machine", { stationId });
+    socketRef.current?.emit("register_machine", { stationId });
     setIsJoined(true);
   };
 
@@ -41,7 +48,7 @@ const Machine = () => {
       <div className="min-h-screen bg-bank-bg p-6 flex items-center justify-center">
         <RegistrationForm
           onSubmit={(data) => {
-            fetch("http://192.168.1.15:5000/api/register", {
+            fetch(`${SERVER_URL}/api/register`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(data),

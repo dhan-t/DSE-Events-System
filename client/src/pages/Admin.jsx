@@ -29,6 +29,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import io from "socket.io-client";
+import { SERVER_URL, SOCKET_URL } from "../config/server";
 
 const AdminPage = () => {
   // --- 1. STATE MANAGEMENT ---
@@ -67,10 +68,20 @@ const AdminPage = () => {
     const performMountSync = async () => {
       try {
         // 1. Initialize socket FIRST
-        socketRef.current = io("http://localhost:5000");
+        socketRef.current = io(SOCKET_URL, {
+          reconnection: true,
+          reconnectionDelay: 1000,
+          reconnectionDelayMax: 5000,
+          reconnectionAttempts: 5,
+        });
 
         // 2. Set up socket listeners BEFORE any emissions
+        socketRef.current.on("connect", () => {
+          console.log("✅ Admin Socket Connected");
+        });
+
         socketRef.current.on("new_registration", (newUser) => {
+          console.log("📝 New Registration:", newUser);
           setAttendees((prev) => [newUser, ...prev]);
         });
 
@@ -80,12 +91,20 @@ const AdminPage = () => {
         });
 
         socketRef.current.on("status_change", (data) => {
-          console.log("📊 Status Changed:", data.status);
+          console.log("📊 Status Changed to:", data.status);
           setEventSettings((prev) => ({ ...prev, eventStatus: data.status }));
           if (data.status === "empty") {
             setAttendees([]);
             setChartData([]);
           }
+        });
+
+        socketRef.current.on("disconnect", () => {
+          console.log("⚠️ Admin Socket Disconnected");
+        });
+
+        socketRef.current.on("error", (err) => {
+          console.error("❌ Socket Error:", err);
         });
 
         // 3. Wait for socket to be ready before proceeding
@@ -96,9 +115,7 @@ const AdminPage = () => {
         });
 
         // 4. Fetch event state from server
-        const res = await fetch(
-          "http://localhost:5000/api/admin/current-state",
-        );
+        const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
         const data = await res.json();
 
         console.log("📡 Current State from Server:", data);
@@ -111,7 +128,7 @@ const AdminPage = () => {
         setMachines(data.activeMachines || []);
 
         const historyRes = await fetch(
-          "http://localhost:5000/api/admin/machine-history",
+          `${SERVER_URL}/api/admin/machine-history`,
         );
         if (historyRes.ok) {
           const historyData = await historyRes.json();
@@ -120,9 +137,7 @@ const AdminPage = () => {
 
         // If an event is already running, fetch the attendee list
         if (data.eventStatus !== "empty") {
-          const regRes = await fetch(
-            "http://localhost:5000/api/admin/registrations",
-          );
+          const regRes = await fetch(`${SERVER_URL}/api/admin/registrations`);
           const regData = await regRes.json();
           setAttendees(regData.filter((g) => g.attended === 1).reverse());
         }
@@ -153,7 +168,7 @@ const AdminPage = () => {
       eventSettings.eventStatus === "ended"
     ) {
       const interval = setInterval(async () => {
-        const res = await fetch("http://localhost:5000/api/admin/stats");
+        const res = await fetch(`${SERVER_URL}/api/admin/stats`);
         const data = await res.json();
         setStats(data);
       }, 1000);
@@ -174,13 +189,10 @@ const AdminPage = () => {
     formData.append("eventDate", formDate);
 
     try {
-      const res = await fetch(
-        "http://localhost:5000/api/admin/upload-masterlist",
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
+      const res = await fetch(`${SERVER_URL}/api/admin/upload-masterlist`, {
+        method: "POST",
+        body: formData,
+      });
       const data = await res.json();
       if (data.success) {
         // Fetch the latest state from the server (includes new status: "waiting")
@@ -208,36 +220,87 @@ const AdminPage = () => {
   };
 
   const handleStartEvent = async () => {
-    await fetch("http://localhost:5000/api/admin/start-event", {
-      method: "POST",
-    });
+    try {
+      console.log("🚀 Starting event...");
+      const response = await fetch(`${SERVER_URL}/api/admin/start-event`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to start event");
+      }
+      console.log("✅ Event started successfully");
+
+      // Poll for status change if socket doesn't update within 2 seconds
+      const pollTimeout = setTimeout(async () => {
+        console.log("⏱️ Polling for status update...");
+        try {
+          const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
+          const data = await res.json();
+          if (data.eventStatus === "active") {
+            setEventSettings((prev) => ({
+              ...prev,
+              eventStatus: "active",
+              eventName: data.eventName || prev.eventName,
+              eventDate: data.eventDate || prev.eventDate,
+            }));
+            setMachines(data.activeMachines || []);
+          }
+        } catch (err) {
+          console.error("Poll error:", err);
+        }
+      }, 2000);
+
+      return () => clearTimeout(pollTimeout);
+    } catch (err) {
+      console.error("❌ Failed to start event:", err);
+      alert("Failed to start event. Check console for details.");
+    }
   };
 
   const handleEndEvent = async () => {
-    await fetch("http://localhost:5000/api/admin/end-event", {
-      method: "POST",
-    });
-    setShowEndModal(false);
+    try {
+      console.log("🛑 Ending event...");
+      const response = await fetch(`${SERVER_URL}/api/admin/end-event`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to end event");
+      }
+      console.log("✅ Event ended successfully");
+      setShowEndModal(false);
+    } catch (err) {
+      console.error("❌ Failed to end event:", err);
+      alert("Failed to end event. Check console for details.");
+    }
   };
 
   const handleGenerateReport = async () => {
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/admin/generate-report",
-        {
-          method: "POST",
-        },
-      );
+      const response = await fetch(`${SERVER_URL}/api/admin/generate-report`, {
+        method: "POST", // Ensure this matches your backend route type
+      });
+
       if (!response.ok) throw new Error("Report generation failed");
+
+      // 1. Get the data as a Blob (The PDF file)
       const blob = await response.blob();
+
+      // 2. Create a temporary URL for the blob
       const url = window.URL.createObjectURL(blob);
+
+      // 3. Create a "ghost" link and click it
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${sanitizeFileName(eventSettings.eventName)}_report_${new Date().getTime()}.pdf`;
+      link.download = `${eventSettings.eventName}_Report_${Date.now()}.pdf`;
+      document.body.appendChild(link);
       link.click();
+
+      // 4. Clean up
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
     } catch (err) {
-      console.error("Report generation error:", err);
-      alert("Failed to generate report");
+      console.error("Report Error:", err);
+      alert("Failed to generate report. Check if the server is running.");
     }
   };
 
@@ -253,7 +316,7 @@ const AdminPage = () => {
         "Ready for a new event? The current event will be archived, and you can upload a new masterlist.",
       )
     ) {
-      await fetch("http://localhost:5000/api/admin/reset-system", {
+      await fetch(`${SERVER_URL}/api/admin/reset-system`, {
         method: "POST",
       });
       setEventSettings({ eventName: "", eventDate: "", eventStatus: "empty" });

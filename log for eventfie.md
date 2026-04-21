@@ -352,11 +352,48 @@ IMPLEMENTATION OF EACH LOGIC
 * as slave laptops connect and registers, it will show up live on the admin side.
 * once everyone is done connecting, admin can select the final laptops to be used for the event and it will start the event properly, starting the timer and putting the slave laptops into the registration page automatically
 * there should be an edit event function somewhere after the fact just to correct the proper naming
-* 
 
 
 
 
 
 
+
+LOG APRIL 20, 2026
+
+looks like the search function is not working anymore and there are a few things and logics that can be improved from the current version.
+
+* currently, once I upload the event masterlist and initialize the event, connected pcs do not show up (though I think the current logic in the backend does not handle this yet)
+* after uploading the mastrlist and starting the event, there is no cache involved that saves progress. meaning once I refresh everything resets and especially when I toggle between pages the admin page resets and prompts me to create another event making troubleshooting difficult
+* my goal is to finish all of the missing logics between the backend and frontend this week. after that, I can proceed to making the ui/ux better than the current version.
+
+
+
+with that said, I want to first address the cache, missing search function after uploading. check my index.js to see if there are missing logic and if there are things we can add to make it so that refreshing or switching pages within the app does not remove me from the event
+
+
+
+EVENING SESH
+
+currently the search, upload, and refresh issue has been resolved. I want to proceed to connecting the other machines together. im not sure what logic is best, but originally my plan is to make it so that once im done developing, I will have a different link for slave laptops (or atleast they will connect to a different landing page) and the master laptop will type in a different link to get to the admin page. if that's not possible, what is and I want you to implement It directly
+
+
+
+looks like the connection of machines work, but it does not prompt me to write my own machine name. this feature is crucial to understand whos machine is faulty or not and whose is connected currently. I would also like a historical "who connected" machine feature to track who went offline suddenly. next is backend. I want you to modify the index.js to make it so that the saving of folders is as follow: Assets/(create a new folder with the name of the event/photos and signatures (separate folder). and make the final reset message be "event statistics saved" and will automatically download the last export of the event in Assets/(here) and name it "\[EVENTNAME]\_SYSGEN\_FINAL". exports should also follow the same name scheme: "\[EVENTNAME]\_SYSGEN\_(1-N COUNTING UP)
+
+
+
+currently satisfied with the connection of devices especially letting me name it. if the name of the computer connection is not system generated (i.e. I set it) remove it and just make it \[NAME INPUTTER] + "Device" to keep it simple. next up is fix the wiping data problem it can be a problem if it accidentaly deletes unbackedup events. the better way is to just proceed with new event after clicking the stopping the current event. also add another feature wherein if a name is already claimed, it will not show up in search with a label of "already claimed" to avoid double entries. make the date selection in event registration just be automatically synced to the current timezone of the computer. the admin page or statistic page also does not show the historical computer connected. create another export: "Generate Report" wherein it will generate the raw (human readable format) list of attendants, then I also want it to have graphs to help with auditing (graphs I want in the pdf: piechart of genders, piechart of departments, piechart of isauthorizedclaim) I want the page layout to be: 1st page: EVENT NAME (date time of generate report below) 2nd-3rd page: all charts 4th page onwards is the raw list.
+
+
+
+
+
+LOG APRIL 21, 2026 AM
+
+the slave laptop connection does not work (I can connect to the website, but I cannot register my device and connect to the event and make It show on the admin page on the master laptop) on my current network (I am on a wifi now with an ip of 192.168.0.85). I can visit the website on the slave laptop but it will not show up on the connected qwebsite. if I connect to the register page using the same laptop as master laptop it works. currently the generate report function does not work. error only shows failed to generate report. fix it. I want the export to be like google forms: (graphs I want in the pdf: piechart of genders, piechart of departments, piechart of isauthorizedclaim) I want the page layout to be: 1st page: EVENT NAME (date time of generate report below) 2nd-3rd page: all charts 4th page onwards is the raw list.
+
+
+
+right now the slave laptop connects, but I get issues: in the initialization page, it can start the event but it will not proceed with the actual working admin page. It also does not detect the connected devices even though it is connected properly and functions the search. 
 

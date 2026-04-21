@@ -11,7 +11,7 @@ const Landing = () => {
         {/* Header */}
         <div className="text-center mb-16">
           <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">
-            EVENTFIE
+            DSE (BSP) KiSys
           </h1>
           <p className="text-bank-muted text-lg font-medium">
             High-Concurrency Event Registration System

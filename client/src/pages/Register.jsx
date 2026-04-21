@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import io from "socket.io-client";
+import { SERVER_URL, SOCKET_URL } from "../config/server";
 import UserSearch from "../components/registration/UserSearch";
 import RegistrationForm from "../components/registration/RegistrationForm";
 
@@ -23,9 +24,7 @@ const Register = () => {
     const performMountSync = async () => {
       setIsSyncing(true);
       try {
-        const res = await fetch(
-          "http://localhost:5000/api/admin/current-state",
-        );
+        const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
         const data = await res.json();
         setEventInfo({
           eventName: data.eventName || "EventFie",
@@ -45,7 +44,7 @@ const Register = () => {
   useEffect(() => {
     if (!isJoined) return;
 
-    socketRef.current = io("http://localhost:5000");
+    socketRef.current = io(SOCKET_URL);
 
     socketRef.current.on("connect", () => {
       socketRef.current.emit("register_machine", {
@@ -86,7 +85,7 @@ const Register = () => {
     if (!query || query.length < 2) return [];
     try {
       const response = await fetch(
-        `http://localhost:5000/api/guests/search?q=${encodeURIComponent(query)}`,
+        `${SERVER_URL}/api/guests/search?q=${encodeURIComponent(query)}`,
       );
       return await response.json();
     } catch (err) {
@@ -97,7 +96,7 @@ const Register = () => {
 
   const handleRegistrationComplete = async (formData) => {
     try {
-      const response = await fetch("http://localhost:5000/api/register", {
+      const response = await fetch(`${SERVER_URL}/api/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...formData, stationId }),
