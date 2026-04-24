@@ -395,5 +395,64 @@ the slave laptop connection does not work (I can connect to the website, but I c
 
 
 
-right now the slave laptop connects, but I get issues: in the initialization page, it can start the event but it will not proceed with the actual working admin page. It also does not detect the connected devices even though it is connected properly and functions the search. 
+right now the slave laptop connects, but I get issues: in the initialization page, it can start the event but it will not proceed with the actual working admin page. It also does not detect the connected devices even though it is connected properly and functions the search.
+
+
+
+FINISHING LOGS:
+
+everything currently works (original expected features) and have been tested. but after consulting there are additional features I will need:
+
+* admin account creation screen (using a special link to acess (ip:5173/createadmin) this prompts admins to create an account using a username and password they need to remember. password will have a show password button aswell.
+* admin password reset screen (ip:5173/resetpass) will prompt admins to type their username first. once validated, it will let them type in their new password twice before submitting the changes.
+* revisit old events. allow admins to revisit old events statistics in the dashboard of the system.
+* rerun old events. once an admin revisits and old event, they can choose to rerun the event or create a new one. rerun is a feature wherein it will let admins rerun old events (given that the database is not deleted yet) it will scan the old events file and let admins run the same event (To ensure consistencies in events and to make it easier to run multiple day events).
+* terminal history should be renamed to "Helper Laptop History" and it should only show laptops that connected during the time of the specific event being run. not the full historical connection
+
+
+
+new flow of application:
+
+FROM MASTER LAPTOP POV: (given they already created an account)
+
+* admin connects to home/landing page
+* admin chooses the admin side button
+* admin is prompted to input his username and password
+* admin enters dashboard
+* (new) on the right side, there are admin controls: Create Event, Logout
+* admin can choose to run old events (needs to not be deleted from the folder to continue or allow admin to import old csv to view statistics of old events. needs to take in system generated files)
+* once admin selects an old event, they can choose to rerun it or close the event (like when you upload an attachment and press the x button to detach it)
+* when re-running, it will be just like where it left off.
+* unmentioned parts will remain the same
+
+
+
+FROM NONE ADMIN POV:
+
+* person connects to home/landing page
+* person sees two choices but one is password protected (Admin page button)
+* person can only be admin if they know the link
+
+&#x20;
+
+
+
+LOG APRIL 22, 2026
+
+it seems like because of my unique foldering structure (and since the addition of new features) I now need double dashboards and  files.
+
+
+
+DASHBOARD PAGES
+
+dashboard 1: refered to as from here on out the original dashboard. the dashboard for when you have made an event and want to see the statistics of said event. maybe move this to a new file with the name eventdashboard
+dashboard 2: new dashboard. this displays the past events and is the next page after user logs in from the main page. maybe name this admindashboard
+
+
+
+
+
+LOG APRIL 23, 2026
+
+
 

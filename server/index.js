@@ -4,13 +4,10 @@ const { Server } = require("socket.io");
 const cors = require("cors");
 const Database = require("better-sqlite3");
 const multer = require("multer");
-const csv = require("csv-parser");
 const fs = require("fs");
 const path = require("path");
-const { Parser } = require("json2csv");
 const xlsx = require("xlsx");
-
-// Remove your old jsPDF/autotable lines and use these:
+const bcrypt = require("bcrypt");
 const { jsPDF } = require("jspdf");
 const autoTable =
   require("jspdf-autotable").default || require("jspdf-autotable");
@@ -18,12 +15,17 @@ const autoTable =
 // --- 1. INITIALIZATION ---
 const app = express();
 const server = http.createServer(app);
+app.use(cors({ origin: "*" }));
 const io = new Server(server, { cors: { origin: "*" } });
 const serverStartTime = Date.now();
 let activeMachines = new Map();
 
+// --- 2. DIRECTORY & HELPERS ---
 const assetsRoot = path.join(__dirname, "assets");
 if (!fs.existsSync(assetsRoot)) fs.mkdirSync(assetsRoot, { recursive: true });
+
+const uploadDir = path.join(__dirname, "uploads");
+if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const sanitizeFileName = (value) =>
   value
@@ -31,94 +33,61 @@ const sanitizeFileName = (value) =>
     .trim()
     .replace(/[:*?"<>|/\\]+/g, "-")
     .replace(/\s+/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_+|_+$/g, "")
     .toLowerCase() || "unnamed_event";
 
 const getEventFolder = (eventName) =>
   path.join(assetsRoot, sanitizeFileName(eventName));
 
-const getPhotoDir = (eventName) =>
-  path.join(getEventFolder(eventName), "photos");
+const getCurrentSessionFolder = (eventName) => {
+  const sessionAttr = db
+    .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+    .get();
+  if (sessionAttr && sessionAttr.value) return sessionAttr.value;
 
-const getSigDir = (eventName) =>
-  path.join(getEventFolder(eventName), "signatures");
+  const eventFolder = getEventFolder(eventName);
+  if (!fs.existsSync(eventFolder)) return "session_1";
+
+  const folders = fs
+    .readdirSync(eventFolder)
+    .filter((f) => f.startsWith("session_"));
+  if (folders.length === 0) return "session_1";
+
+  const numbers = folders
+    .map((f) => parseInt(f.replace("session_", "")))
+    .filter((n) => !isNaN(n));
+  const max = Math.max(...numbers);
+  return `session_${max}`;
+};
 
 const ensureEventFolders = (eventName) => {
   const eventFolder = getEventFolder(eventName);
-  const photoDir = getPhotoDir(eventName);
-  const sigDir = getSigDir(eventName);
-  [eventFolder, photoDir, sigDir].forEach((dir) => {
+  const sessionName = getCurrentSessionFolder(eventName);
+  const sessionFolder = path.join(eventFolder, sessionName);
+  const photoDir = path.join(sessionFolder, "photos");
+  const sigDir = path.join(sessionFolder, "signatures");
+
+  [eventFolder, sessionFolder, photoDir, sigDir].forEach((dir) => {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   });
-  return { eventFolder, photoDir, sigDir };
+
+  return { eventFolder, sessionFolder, photoDir, sigDir };
 };
 
-const getNextExportFileName = (eventName, isFinal = false) => {
-  const slug = sanitizeFileName(eventName);
-  const eventFolder = getEventFolder(eventName);
-  if (!fs.existsSync(eventFolder))
-    fs.mkdirSync(eventFolder, { recursive: true });
-
-  if (isFinal) {
-    return `${slug}_SYSGEN_FINAL.csv`;
-  }
-
-  const files = fs.readdirSync(eventFolder);
-  const counts = files
-    .map((file) => {
-      const match = file.match(new RegExp(`^${slug}_SYSGEN_(\\d+)\\.csv$`));
-      return match ? Number(match[1]) : 0;
-    })
-    .filter(Boolean);
-
-  const nextCount = counts.length > 0 ? Math.max(...counts) + 1 : 1;
-  return `${slug}_SYSGEN_${nextCount}.csv`;
-};
-
-const saveEventExport = (eventName, formattedData, fileName) => {
-  const eventFolder = getEventFolder(eventName);
-  if (!fs.existsSync(eventFolder))
-    fs.mkdirSync(eventFolder, { recursive: true });
-  const filePath = path.join(eventFolder, fileName);
-  fs.writeFileSync(filePath, formattedData, "utf8");
-  return filePath;
-};
-
-// --- 2. DIRECTORY & STATIC SERVING SETUP ---
-const uploadDir = path.join(__dirname, "uploads");
-
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-
-app.use("/assets", express.static(path.join(__dirname, "assets")));
-
-// --- 3. DATABASE SETUP ---
+// --- DATABASE SETUP (UPGRADED TO RELATIONAL MODEL) ---
 const db = new Database(path.join(__dirname, "eventfie.db"));
-
 db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
   );
-  -- [NEW] Default Status Initialization
-  INSERT OR IGNORE INTO settings (key, value) VALUES ('eventStatus', 'empty');
-`);
 
-app.get("/api/admin/settings", (req, res) => {
-  const name =
-    db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
-      ?.value || "Unnamed Event";
-  const date =
-    db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
-      ?.value || "TBA";
-  // [NEW] Return status to Admin
-  const status =
-    db.prepare("SELECT value FROM settings WHERE key = 'eventStatus'").get()
-      ?.value || "empty";
-  res.json({ eventName: name, eventDate: date, eventStatus: status });
-});
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE,
+    password TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 
-db.exec(`
   CREATE TABLE IF NOT EXISTS guests (
     clientId TEXT PRIMARY KEY,
     id TEXT,
@@ -127,6 +96,14 @@ db.exec(`
     phone TEXT,
     dept TEXT,
     attended INTEGER DEFAULT 0,
+    sessions_attended TEXT
+  );
+
+  -- 🎯 NEW TABLE: Tracks every individual check-in across multiple days
+  CREATE TABLE IF NOT EXISTS attendance_logs (
+    logId INTEGER PRIMARY KEY AUTOINCREMENT,
+    clientId TEXT,
+    sessionNum TEXT,
     regTime TEXT,
     isAuthorizedClaim INTEGER DEFAULT 0,
     representativeName TEXT,
@@ -134,10 +111,7 @@ db.exec(`
     sigPath TEXT,
     workstation TEXT
   );
-  CREATE INDEX IF NOT EXISTS idx_guest_search ON guests(name, id);
-`);
 
-db.exec(`
   CREATE TABLE IF NOT EXISTS machine_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     socketId TEXT,
@@ -149,29 +123,103 @@ db.exec(`
     eventStatus TEXT,
     timestamp TEXT
   );
+
+  INSERT OR IGNORE INTO settings (key, value) VALUES ('eventStatus', 'empty');
+  INSERT OR IGNORE INTO settings (key, value) VALUES ('last_start_time', '1970-01-01 00:00:00');
 `);
 
 const getEventName = () =>
   db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
     ?.value || "unnamed_event";
 
-const getEventHistory = (limit = 50) =>
-  db
-    .prepare("SELECT * FROM machine_history ORDER BY timestamp DESC LIMIT ?")
-    .all(limit);
+// 🎯 MULTI-SHEET EXPORT ENGINE
+const saveRegisteredLogToDisk = (eventName) => {
+  const guests = db.prepare("SELECT * FROM guests").all();
+  if (guests.length === 0) return null;
 
-const clearEventAssets = () => {
-  if (!fs.existsSync(assetsRoot)) return;
-  fs.readdirSync(assetsRoot).forEach((entry) => {
-    const entryPath = path.join(assetsRoot, entry);
-    if (fs.lstatSync(entryPath).isDirectory()) {
-      fs.rmSync(entryPath, { recursive: true, force: true });
+  const baseUrl = `http://localhost:5000`;
+  const eventFolder = getEventFolder(eventName);
+  const currentSessionNum =
+    parseInt(getCurrentSessionFolder(eventName).replace("session_", "")) || 1;
+  const wb = xlsx.utils.book_new();
+
+  // --- SHEET 1: MASTER OVERVIEW ---
+  const masterData = guests.map((guest) => {
+    const row = {
+      CLIENTID: guest.clientId,
+      "EMPLOYEE ID": guest.id || "N/A",
+      "Name of Client": guest.name,
+      Gender: guest.gender,
+      "Cellphone Number": guest.phone,
+      "Department/Remarks": guest.dept,
+      "Sessions Attended": guest.sessions_attended || "",
+    };
+    const history = (guest.sessions_attended || "").split(",");
+    for (let i = 1; i <= currentSessionNum; i++) {
+      row[`SESSION_${i}`] = history.includes(i.toString()) ? "YES" : "NO";
     }
+    return row;
   });
+  xlsx.utils.book_append_sheet(
+    wb,
+    xlsx.utils.json_to_sheet(masterData),
+    "Master Overview",
+  );
+
+  // --- SHEETS 2 to N: DAILY AUDIT LOGS ---
+  const allLogs = db
+    .prepare(
+      `
+    SELECT l.*, g.name, g.id as empId, g.dept 
+    FROM attendance_logs l 
+    JOIN guests g ON l.clientId = g.clientId
+    ORDER BY l.regTime ASC
+  `,
+    )
+    .all();
+
+  for (let i = 1; i <= currentSessionNum; i++) {
+    const sessionLogs = allLogs.filter(
+      (log) => log.sessionNum === i.toString(),
+    );
+    if (sessionLogs.length > 0) {
+      const sessionData = sessionLogs.map((log) => ({
+        CLIENTID: log.clientId,
+        "EMPLOYEE ID": log.empId || "N/A",
+        "Name of Client": log.name,
+        Department: log.dept,
+        "Registration Time": log.regTime,
+        "Authorized Claim": log.isAuthorizedClaim === 1 ? "YES" : "NO",
+        "Representative Name": log.representativeName || "N/A",
+        "Captured Photo": log.photoPath
+          ? `${baseUrl}/assets/${log.photoPath}`
+          : "N/A",
+        Signature: log.sigPath ? `${baseUrl}/assets/${log.sigPath}` : "N/A",
+        Workstation: log.workstation || "",
+      }));
+      xlsx.utils.book_append_sheet(
+        wb,
+        xlsx.utils.json_to_sheet(sessionData),
+        `Session_${i}`,
+      );
+    }
+  }
+
+  const fileName = `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`;
+  const filePath = path.join(eventFolder, fileName);
+  xlsx.writeFile(wb, filePath);
+
+  return { filePath, fileName, wb };
 };
 
-// --- 4. MIDDLEWARE ---
-app.use(cors());
+// --- MIDDLEWARE ---
+app.use(
+  cors({
+    origin: "*",
+    methods: ["GET", "POST", "PUT", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 app.use(express.json({ limit: "50mb" }));
 
 app.use((req, res, next) => {
@@ -181,8 +229,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use("/assets", express.static(path.join(__dirname, "assets")));
 const upload = multer({ dest: "uploads/" });
 
+// --- SOCKETS ---
 io.on("connection", (socket) => {
   const clientIp = socket.handshake.address.replace("::ffff:", "");
 
@@ -206,8 +256,7 @@ io.on("connection", (socket) => {
 
     activeMachines.set(socket.id, machineInfo);
     db.prepare(
-      `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       socket.id,
       stationId,
@@ -232,8 +281,7 @@ io.on("connection", (socket) => {
 
     if (machineInfo) {
       db.prepare(
-        `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         socket.id,
         machineInfo.stationId,
@@ -251,9 +299,8 @@ io.on("connection", (socket) => {
   });
 });
 
-// --- 5. API ROUTES ---
+// --- API ROUTES ---
 
-// REFINED SEARCH: Case-insensitive, handles NULL values, resilient to empty strings
 app.get("/api/guests/search", (req, res) => {
   const { q } = req.query;
   if (!q || q.trim().length === 0) return res.json([]);
@@ -262,33 +309,35 @@ app.get("/api/guests/search", (req, res) => {
   try {
     const results = db
       .prepare(
-        `
-        SELECT * FROM guests 
-        WHERE LOWER(name) LIKE ? 
-        OR (id IS NOT NULL AND id != '' AND LOWER(id) LIKE ?) 
-        LIMIT 10
-    `,
+        `SELECT * FROM guests WHERE LOWER(name) LIKE ? OR (id IS NOT NULL AND id != '' AND LOWER(id) LIKE ?) LIMIT 10`,
       )
       .all(searchStr, searchStr);
     res.json(results);
   } catch (err) {
-    console.error("❌ Search Error:", err);
     res.status(500).json({ error: "Search failed" });
   }
 });
 
 app.get("/api/admin/registrations", (req, res) => {
-  const rows = db.prepare("SELECT * FROM guests").all();
-  res.json(rows);
+  res.json(db.prepare("SELECT * FROM guests").all());
 });
 
 app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
   const { eventName, eventDate } = req.body;
+
   try {
+    db.prepare(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+    ).run("currentSessionPath", "session_1");
+    const { eventFolder } = ensureEventFolders(eventName);
+    const masterlistPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
+
+    fs.copyFileSync(req.file.path, masterlistPath);
+
     const workbook = xlsx.readFile(req.file.path);
-    const sheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[sheetName];
-    const results = xlsx.utils.sheet_to_json(worksheet);
+    const results = xlsx.utils.sheet_to_json(
+      workbook.Sheets[workbook.SheetNames[0]],
+    );
 
     if (results.length > 0) {
       db.prepare(
@@ -297,49 +346,36 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
       db.prepare(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
       ).run("eventDate", eventDate);
-      // [NEW] Set status to waiting after upload
       db.prepare(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
       ).run("eventStatus", "waiting");
 
-      db.prepare("DELETE FROM guests").run();
-      const insert = db.prepare(`
-                INSERT OR IGNORE INTO guests (id, clientId, name, gender, phone, dept) 
-                VALUES (?, ?, ?, ?, ?, ?)
-            `);
+      db.transaction(() => {
+        db.prepare("DELETE FROM guests").run();
+        db.prepare("DELETE FROM attendance_logs").run();
 
-      const insertMany = db.transaction((guests) => {
-        let count = 0;
-        for (const g of guests) {
-          const id = (g["EMPLOYEE ID"] || "").toString().trim();
+        const insert = db.prepare(
+          `INSERT OR IGNORE INTO guests (id, clientId, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, 0, '')`,
+        );
+        for (const g of results) {
           const clientId = (g["CLIENTID"] || "").toString().trim();
-          const name = (g["Name of Client"] || "").toString().trim();
           if (clientId) {
             insert.run(
-              id,
+              (g["EMPLOYEE ID"] || "").toString().trim(),
               clientId,
-              name,
+              (g["Name of Client"] || "").toString().trim(),
               g["Gender"] || "",
               g["Cellphone Number"] || "",
               g["Others/Remarks"] || "",
             );
-            count++;
           }
         }
-        return count;
-      });
+      })();
 
-      const total = insertMany(results);
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
 
-      // [NEW] Notify all connected machines that a masterlist is ready
       io.emit("status_change", { status: "waiting" });
-
-      console.log(
-        `✅ Masterlist Uploaded: ${eventName} (${total} guests) on ${eventDate}`,
-      );
-
-      res.json({ success: true, count: total });
+      res.json({ success: true, count: results.length });
     } else {
       res.status(400).json({ error: "The Excel file is empty" });
     }
@@ -349,7 +385,53 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
   }
 });
 
-// The Frontend should call this in a useEffect on mount
+// Admin Auth
+app.post("/api/admin/create", async (req, res) => {
+  try {
+    const hashedPassword = await bcrypt.hash(req.body.password, 10);
+    db.prepare("INSERT INTO users (username, password) VALUES (?, ?)").run(
+      req.body.username,
+      hashedPassword,
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: "Username already exists." });
+  }
+});
+
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const user = db
+      .prepare("SELECT * FROM users WHERE username = ?")
+      .get(req.body.username);
+    if (user && (await bcrypt.compare(req.body.password, user.password))) {
+      res.json({ success: true, username: user.username });
+    } else res.status(401).json({ error: "Invalid credentials." });
+  } catch (err) {
+    res.status(500).json({ error: "Login failed." });
+  }
+});
+
+app.post("/api/admin/validate-username", (req, res) => {
+  const user = db
+    .prepare("SELECT id FROM users WHERE username = ?")
+    .get(req.body.username);
+  res.json({ exists: !!user });
+});
+
+app.post("/api/admin/reset-password", async (req, res) => {
+  try {
+    const hashedPassword = await bcrypt.hash(req.body.newPassword, 10);
+    const result = db
+      .prepare("UPDATE users SET password = ? WHERE username = ?")
+      .run(hashedPassword, req.body.username);
+    if (result.changes > 0) res.json({ success: true });
+    else res.status(404).json({ error: "User not found." });
+  } catch (err) {
+    res.status(500).json({ error: "Reset failed." });
+  }
+});
+
 app.get("/api/admin/current-state", (req, res) => {
   const eventName =
     db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
@@ -360,7 +442,6 @@ app.get("/api/admin/current-state", (req, res) => {
   const eventStatus =
     db.prepare("SELECT value FROM settings WHERE key = 'eventStatus'").get()
       ?.value || "empty";
-
   res.json({
     eventName,
     eventDate,
@@ -369,106 +450,276 @@ app.get("/api/admin/current-state", (req, res) => {
   });
 });
 
-// [NEW] LIFECYCLE CONTROL ROUTES
+app.get("/api/admin/old-events", (req, res) => {
+  try {
+    if (!fs.existsSync(assetsRoot)) return res.json({ events: [] });
+    const folders = fs.readdirSync(assetsRoot);
+    const events = folders
+      .filter((f) => fs.lstatSync(path.join(assetsRoot, f)).isDirectory())
+      .map((folder) => {
+        const folderPath = path.join(assetsRoot, folder);
+        return { name: folder, createdAt: fs.statSync(folderPath).birthtime };
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+    res.json({ events });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to scan history." });
+  }
+});
+
+// 🎯 MULTI-SHEET RERUN ENGINE
+app.post("/api/admin/rerun-old-event", (req, res) => {
+  const { eventName, allowNewRegistrations } = req.body;
+  const eventFolder = path.join(assetsRoot, sanitizeFileName(eventName));
+  const initialPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
+  const registeredLogPath = path.join(
+    eventFolder,
+    `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`,
+  );
+
+  if (!fs.existsSync(initialPath))
+    return res.status(404).json({ error: "Initial Masterlist missing." });
+
+  try {
+    const folders = fs
+      .readdirSync(eventFolder)
+      .filter((f) => f.startsWith("session_"));
+    const nextNum =
+      folders.length > 0
+        ? Math.max(
+            ...folders.map((f) => parseInt(f.replace("session_", "")) || 0),
+          ) + 1
+        : 1;
+    const newSessionName = `session_${nextNum}`;
+
+    db.transaction(() => {
+      db.prepare("DELETE FROM guests").run();
+      db.prepare("DELETE FROM attendance_logs").run();
+
+      const insertGuest = db.prepare(
+        `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertLog = db.prepare(`
+        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      if (fs.existsSync(registeredLogPath)) {
+        const regWb = xlsx.readFile(registeredLogPath);
+
+        // Restore Master List
+        const masterRows = xlsx.utils.sheet_to_json(
+          regWb.Sheets["Master Overview"] || regWb.Sheets[regWb.SheetNames[0]],
+        );
+        for (const row of masterRows) {
+          const clientId = (row["CLIENTID"] || "").toString();
+          const history = row["Sessions Attended"] || "";
+
+          // Gatekeeper logic for rerun
+          const attendedState =
+            !allowNewRegistrations && history !== "" ? 1 : 0;
+
+          insertGuest.run(
+            clientId,
+            (row["EMPLOYEE ID"] || "").toString(),
+            row["Name of Client"] || "Unknown",
+            row["Gender"] || "",
+            row["Cellphone Number"] || "",
+            row["Department/Remarks"] || "",
+            attendedState,
+            history,
+          );
+        }
+
+        // Restore Session Logs
+        const sessionSheets = regWb.SheetNames.filter((name) =>
+          name.startsWith("Session_"),
+        );
+        for (const sheetName of sessionSheets) {
+          const sNum = sheetName.replace("Session_", "");
+          const logRows = xlsx.utils.sheet_to_json(regWb.Sheets[sheetName]);
+          for (const row of logRows) {
+            insertLog.run(
+              (row["CLIENTID"] || "").toString(),
+              sNum,
+              row["Registration Time"],
+              row["Authorized Claim"] === "YES" ? 1 : 0,
+              row["Representative Name"] || "",
+              row["Captured Photo"]?.includes("/assets/")
+                ? row["Captured Photo"].split("/assets/")[1]
+                : null,
+              row["Signature"]?.includes("/assets/")
+                ? row["Signature"].split("/assets/")[1]
+                : null,
+              row["Workstation"] || "",
+            );
+          }
+        }
+      } else {
+        // Fallback: Just masterlist
+        const masterRows = xlsx.utils.sheet_to_json(
+          xlsx.readFile(initialPath).Sheets[0],
+        );
+        for (const row of masterRows) {
+          insertGuest.run(
+            (row["CLIENTID"] || "").toString(),
+            (row["EMPLOYEE ID"] || "").toString(),
+            row["Name of Client"] || "Unknown",
+            row["Gender"] || "",
+            row["Cellphone Number"] || "",
+            row["Others/Remarks"] || "",
+            0,
+            "",
+          );
+        }
+      }
+
+      db.prepare(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+      ).run("currentSessionPath", newSessionName);
+      db.prepare("UPDATE settings SET value = ? WHERE key = 'eventName'").run(
+        eventName,
+      );
+      db.prepare(
+        "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
+      ).run();
+    })();
+
+    io.emit("status_change", { status: "active" });
+    res.json({ success: true, session: nextNum });
+  } catch (err) {
+    console.error("❌ Rerun Error:", err);
+    res
+      .status(500)
+      .json({ error: "Rerun failed. Check terminal for logic errors." });
+  }
+});
+
 app.post("/api/admin/start-event", (req, res) => {
-  db.prepare(
-    "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
-  ).run();
-  io.emit("status_change", { status: "active" }); // 👈 Flips all laptops to Reg Form
-  console.log(`🎬 Event Started. ${activeMachines.size} machines connected.`);
-  res.json({ success: true });
+  try {
+    db.prepare(
+      "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
+    ).run();
+    io.emit("status_change", { status: "active" });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to flip switch" });
+  }
 });
 
 app.post("/api/admin/end-event", (req, res) => {
+  const eventName = getEventName();
+  saveRegisteredLogToDisk(eventName);
+
   db.prepare(
     "UPDATE settings SET value = 'ended' WHERE key = 'eventStatus'",
   ).run();
-  io.emit("status_change", { status: "ended" }); // 👈 Locks all laptops, shows summary
-  console.log(`🛑 Event Ended. Final registrations locked.`);
+  io.emit("status_change", { status: "ended" });
+  console.log(
+    `🛑 Event Ended. Final registrations locked and saved to Multi-Sheet Excel.`,
+  );
   res.json({ success: true });
 });
 
 app.post("/api/admin/reset-system", (req, res) => {
   try {
-    // 1. Wipe Guest Data
-    db.prepare("DELETE FROM guests").run();
-    // 2. Clear Settings (move to new event)
-    db.prepare(
-      "UPDATE settings SET value = 'empty' WHERE key = 'eventStatus'",
-    ).run();
-    db.prepare("UPDATE settings SET value = '' WHERE key = 'eventName'").run();
-    db.prepare("UPDATE settings SET value = '' WHERE key = 'eventDate'").run();
-    // 3. Do NOT clear assets - they are archived with the previous event folder
-
-    console.log(`🔄 System Ready for New Event: Guest data cleared.`);
+    db.transaction(() => {
+      db.prepare("DELETE FROM guests").run();
+      db.prepare("DELETE FROM attendance_logs").run();
+      db.prepare(
+        "UPDATE settings SET value = 'empty' WHERE key = 'eventStatus'",
+      ).run();
+      db.prepare(
+        "UPDATE settings SET value = '' WHERE key = 'eventName'",
+      ).run();
+      db.prepare(
+        "UPDATE settings SET value = '' WHERE key = 'eventDate'",
+      ).run();
+    })();
     io.emit("status_change", { status: "empty" });
     res.json({ success: true });
   } catch (err) {
-    console.error("❌ Reset Error:", err);
     res.status(500).json({ error: "Failed to reset system" });
   }
 });
 
-// Register Action
+// 🎯 RELATIONAL REGISTRATION LOGIC
 app.post("/api/register", (req, res) => {
   const { clientId, isProxy, representativeName, photo, signature, stationId } =
     req.body;
+  const eventName = getEventName();
 
-  const photoName = `${clientId}_photo_${Date.now()}.jpg`;
-  const sigName = `${clientId}_sig_${Date.now()}.png`;
+  const currentSessionPath =
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1";
+  const currentSessionNum = currentSessionPath.replace("session_", "");
+  const { photoDir, sigDir } = ensureEventFolders(eventName);
 
   try {
-    const eventName = getEventName();
-    const { photoDir, sigDir } = ensureEventFolders(eventName);
+    const existingGuest = db
+      .prepare(
+        "SELECT attended, sessions_attended FROM guests WHERE clientId = ?",
+      )
+      .get(clientId);
+
+    if (existingGuest && existingGuest.attended === 1) {
+      return res.status(400).json({
+        error: `Client already claimed their registration during this event phase.`,
+      });
+    }
+
     const eventSlug = sanitizeFileName(eventName);
-    const photoPath = `${eventSlug}/photos/${photoName}`;
-    const sigPath = `${eventSlug}/signatures/${sigName}`;
+    const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
+    const sigName = `${clientId}_${currentSessionPath}_sig.png`;
+    const photoPath = `${eventSlug}/${currentSessionPath}/photos/${photoName}`;
+    const sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
 
-    if (photo && photo.includes("base64,")) {
-      const buffer = Buffer.from(photo.split(",")[1], "base64");
-      fs.writeFileSync(path.join(photoDir, photoName), buffer);
-    }
-    if (signature && signature.includes("base64,")) {
-      const buffer = Buffer.from(signature.split(",")[1], "base64");
-      fs.writeFileSync(path.join(sigDir, sigName), buffer);
-    }
+    if (photo && photo.includes("base64,"))
+      fs.writeFileSync(
+        path.join(photoDir, photoName),
+        Buffer.from(photo.split(",")[1], "base64"),
+      );
+    if (signature && signature.includes("base64,"))
+      fs.writeFileSync(
+        path.join(sigDir, sigName),
+        Buffer.from(signature.split(",")[1], "base64"),
+      );
 
-    // [NEW] Fixed Audit Time Format: YYYY-MM-DD HH:MM:SS
-    const now = new Date();
-    const formattedTime =
-      now.getFullYear() +
-      "-" +
-      String(now.getMonth() + 1).padStart(2, "0") +
-      "-" +
-      String(now.getDate()).padStart(2, "0") +
-      " " +
-      String(now.getHours()).padStart(2, "0") +
-      ":" +
-      String(now.getMinutes()).padStart(2, "0") +
-      ":" +
-      String(now.getSeconds()).padStart(2, "0");
+    const attendedSessions = existingGuest?.sessions_attended
+      ? existingGuest.sessions_attended.split(",")
+      : [];
+    if (!attendedSessions.includes(currentSessionNum))
+      attendedSessions.push(currentSessionNum);
+    const newSessionHistory = attendedSessions.join(",");
+    const formattedTime = new Date()
+      .toISOString()
+      .replace("T", " ")
+      .split(".")[0];
 
-    const stmt = db.prepare(`
-            UPDATE guests SET 
-            attended = 1, 
-            regTime = ?, 
-            isAuthorizedClaim = ?, 
-            representativeName = ?, 
-            photoPath = ?, 
-            sigPath = ?, 
-            workstation = ?
-            WHERE clientId = ?
-        `);
+    db.transaction(() => {
+      // 1. Update Master List Status
+      db.prepare(
+        `UPDATE guests SET attended = 1, sessions_attended = ? WHERE clientId = ?`,
+      ).run(newSessionHistory, clientId);
 
-    stmt.run(
-      formattedTime,
-      isProxy ? 1 : 0,
-      isProxy ? representativeName : "",
-      photoPath,
-      sigPath,
-      stationId || "Unknown",
-      clientId,
-    );
+      // 2. Insert into the specific Daily Audit Log
+      db.prepare(
+        `
+        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      ).run(
+        clientId,
+        currentSessionNum,
+        formattedTime,
+        isProxy ? 1 : 0,
+        isProxy ? representativeName : "",
+        photoPath,
+        sigPath,
+        stationId || "Unknown",
+      );
+    })();
 
     const updatedUser = db
       .prepare("SELECT * FROM guests WHERE clientId = ?")
@@ -480,163 +731,62 @@ app.post("/api/register", (req, res) => {
       res.status(404).json({ error: "User not found" });
     }
   } catch (err) {
-    console.error("❌ Registration Error:", err);
+    console.error("Registration Error:", err);
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
 
-app.get("/api/admin/export/csv", (req, res) => {
-  const data = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
-  const baseUrl = `${req.protocol}://${req.get("host")}`;
-
-  const formattedData = data.map((guest) => ({
-    CLIENTID: guest.clientId,
-    "EMPLOYEE ID": guest.id || "N/A",
-    "Name of Client": guest.name,
-    Gender: guest.gender,
-    "Cellphone Number": guest.phone,
-    "Department/Remarks": guest.dept,
-    "Registration Time": guest.regTime,
-    "Authorized Claim": guest.isAuthorizedClaim === 1 ? "YES" : "NO",
-    "Representative Name": guest.representativeName || "N/A",
-    "Captured Photo": guest.photoPath
-      ? `${baseUrl}/assets/${guest.photoPath}`
-      : "N/A",
-    Signature: guest.sigPath ? `${baseUrl}/assets/${guest.sigPath}` : "N/A",
-    Workstation: guest.workstation,
-  }));
-
+app.get("/api/admin/export/xlsx", (req, res) => {
+  const eventName = getEventName() || "eventfie";
   try {
-    const json2csvParser = new Parser();
-    const csv = json2csvParser.parse(formattedData);
-    const exportFile = `${sanitizeFileName(getEventName() || "eventfie")}_export_${Date.now()}.csv`;
-    res.header("Content-Type", "text/csv").attachment(exportFile).send(csv);
+    const logData = saveRegisteredLogToDisk(eventName);
+    if (!logData)
+      return res.status(400).json({ error: "No attendees recorded yet." });
+
+    const buffer = xlsx.write(logData.wb, { type: "buffer", bookType: "xlsx" });
+    res.header(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.attachment(logData.fileName).send(buffer);
   } catch (err) {
-    res.status(500).json({ error: "Failed to generate export" });
+    console.error("❌ Export Error:", err);
+    res.status(500).json({ error: "Failed to generate Excel export" });
   }
 });
 
-// Helper to generate pie chart data from attendees
+// --- PDF CHART HELPERS ---
 const generateChartData = () => {
   const guests = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
 
-  // Gender distribution
   const genderCounts = {};
+  const deptCounts = {};
+  const claimCounts = { "Self Claim": 0, "Representative Claim": 0 };
+
+  // To map claim types for PDF, we need to join with attendance_logs for current session
+  const currentSessionNum = (
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1"
+  ).replace("session_", "");
+  const logs = db
+    .prepare("SELECT * FROM attendance_logs WHERE sessionNum = ?")
+    .all(currentSessionNum);
+
   guests.forEach((g) => {
     genderCounts[g.gender || "N/A"] =
       (genderCounts[g.gender || "N/A"] || 0) + 1;
-  });
-
-  // Department distribution
-  const deptCounts = {};
-  guests.forEach((g) => {
     deptCounts[g.dept || "N/A"] = (deptCounts[g.dept || "N/A"] || 0) + 1;
   });
 
-  // Authorized claim distribution
-  const claimCounts = {
-    "Self Claim": guests.filter((g) => g.isAuthorizedClaim === 0).length,
-    "Representative Claim": guests.filter((g) => g.isAuthorizedClaim === 1)
-      .length,
-  };
+  logs.forEach((l) => {
+    if (l.isAuthorizedClaim === 1) claimCounts["Representative Claim"]++;
+    else claimCounts["Self Claim"]++;
+  });
 
   return { genderCounts, deptCounts, claimCounts };
 };
 
-// Helper function to draw a pie chart on PDF
-const drawPieChart = (pdf, centerX, centerY, radius, data, colors, startY) => {
-  const total = Object.values(data).reduce((a, b) => a + b, 0);
-  if (total === 0) return;
-
-  let currentAngle = 0;
-  Object.entries(data).forEach(([label, value], index) => {
-    const sliceAngle = (value / total) * 360;
-    const startAngleDeg = currentAngle;
-    const endAngleDeg = currentAngle + sliceAngle;
-
-    // Convert to radians
-    const startAngleRad = (startAngleDeg * Math.PI) / 180;
-    const endAngleRad = (endAngleDeg * Math.PI) / 180;
-
-    // Draw the slice
-    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-    pdf.setDrawColor(...hexToRgb(colors[index % colors.length]));
-
-    // Move to center
-    pdf.lines(
-      [
-        [
-          centerX + radius * Math.cos(startAngleRad) - centerX,
-          centerY + radius * Math.sin(startAngleRad) - centerY,
-        ],
-      ],
-      centerX,
-      centerY,
-      undefined,
-      false,
-    );
-
-    // Arc approximation using quadratic curves
-    const steps = Math.ceil(Math.abs(sliceAngle) / 15); // Divide into 15-degree segments
-    const points = [];
-    for (let i = 0; i <= steps; i++) {
-      const angle = startAngleDeg + (i / steps) * sliceAngle;
-      const angleRad = (angle * Math.PI) / 180;
-      points.push([
-        centerX + radius * Math.cos(angleRad) - centerX,
-        centerY + radius * Math.sin(angleRad) - centerY,
-      ]);
-    }
-
-    pdf.lines(points, centerX, centerY, undefined, false);
-
-    // Close the path back to center
-    pdf.lines(
-      [[centerX - centerX, centerY - centerY]],
-      centerX,
-      centerY,
-      undefined,
-      false,
-    );
-
-    pdf.fill();
-
-    currentAngle += sliceAngle;
-  });
-};
-
-// Helper to draw pie chart with legend
-const drawPieChartWithLegend = (
-  pdf,
-  title,
-  data,
-  colors,
-  x,
-  y,
-  chartRadius = 30,
-) => {
-  pdf.setFontSize(11);
-  pdf.setFont(undefined, "bold");
-  pdf.text(title, x, y);
-
-  const total = Object.values(data).reduce((a, b) => a + b, 0);
-
-  // Draw simple legend since pie chart drawing is complex
-  let legendY = y + 15;
-  Object.entries(data).forEach(([label, value], index) => {
-    const percentage = ((value / total) * 100).toFixed(1);
-    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-    pdf.rect(x, legendY, 4, 4, "F");
-    pdf.setFontSize(9);
-    pdf.setFont(undefined, "normal");
-    pdf.text(`${label}: ${value} (${percentage}%)`, x + 8, legendY + 3);
-    legendY += 8;
-  });
-
-  return legendY;
-};
-
-// Helper to convert hex to RGB
 const hexToRgb = (hex) => {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
   return result
@@ -648,6 +798,84 @@ const hexToRgb = (hex) => {
     : [0, 0, 0];
 };
 
+const drawPieChart = (pdf, centerX, centerY, radius, data, colors) => {
+  const total = Object.values(data).reduce((a, b) => a + b, 0);
+  if (total === 0) return;
+
+  let currentAngle = 0;
+  Object.values(data).forEach((value, index) => {
+    const sliceAngle = (value / total) * 360;
+    const startAngleRad = (currentAngle * Math.PI) / 180;
+
+    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+    pdf.setDrawColor(...hexToRgb(colors[index % colors.length]));
+
+    const steps = Math.max(5, Math.ceil(Math.abs(sliceAngle) / 5));
+    const points = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const angleRad =
+        ((currentAngle + (i / steps) * sliceAngle) * Math.PI) / 180;
+      points.push([
+        centerX + radius * Math.cos(angleRad) - centerX,
+        centerY + radius * Math.sin(angleRad) - centerY,
+      ]);
+    }
+
+    points.push([0, 0]);
+    pdf.lines(points, centerX, centerY, [1, 1], "F");
+
+    currentAngle += sliceAngle;
+  });
+};
+
+const drawPieChartWithLegend = (
+  pdf,
+  title,
+  data,
+  colors,
+  startX,
+  startY,
+  radius = 25,
+) => {
+  pdf.setFontSize(12);
+  pdf.setFont(undefined, "bold");
+  pdf.text(title, startX, startY);
+
+  const total = Object.values(data).reduce((a, b) => a + b, 0);
+  if (total === 0) {
+    pdf.setFontSize(10);
+    pdf.setFont(undefined, "normal");
+    pdf.text("No data available", startX, startY + 10);
+    return startY + 20;
+  }
+
+  const centerX = startX + radius + 5;
+  const centerY = startY + radius + 10;
+  drawPieChart(pdf, centerX, centerY, radius, data, colors);
+
+  let legendX = centerX + radius + 15;
+  let legendY = startY + 15;
+
+  Object.entries(data).forEach(([label, value], index) => {
+    const percentage = ((value / total) * 100).toFixed(1);
+    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
+    pdf.rect(legendX, legendY, 4, 4, "F");
+    pdf.setFontSize(9);
+    pdf.setFont(undefined, "normal");
+    const truncLabel =
+      label.length > 25 ? label.substring(0, 22) + "..." : label;
+    pdf.text(
+      `${truncLabel}: ${value} (${percentage}%)`,
+      legendX + 6,
+      legendY + 3,
+    );
+    legendY += 7;
+  });
+
+  return Math.max(legendY, centerY + radius) + 15;
+};
+
 app.post("/api/admin/generate-report", (req, res) => {
   try {
     const eventName = getEventName();
@@ -656,17 +884,11 @@ app.post("/api/admin/generate-report", (req, res) => {
         ?.value || "N/A";
     const guests = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
 
-    // Safety check: Don't generate if no one attended
-    if (guests.length === 0) {
+    if (guests.length === 0)
       return res.status(400).json({ error: "No attendees recorded yet." });
-    }
 
     const { genderCounts, deptCounts, claimCounts } = generateChartData();
     const reportGenTime = new Date().toLocaleString();
-
-    console.log(
-      `📊 Generating report for ${eventName} with ${guests.length} attendees`,
-    );
 
     const pdf = new jsPDF("p", "mm", "a4");
     const pageWidth = pdf.internal.pageSize.getWidth();
@@ -681,129 +903,89 @@ app.post("/api/admin/generate-report", (req, res) => {
       "#BB8FCE",
     ];
 
-    // ===== PAGE 1: TITLE PAGE =====
     pdf.setFontSize(28);
     pdf.setFont(undefined, "bold");
     pdf.text(eventName, pageWidth / 2, 60, { align: "center" });
-
     pdf.setFontSize(14);
     pdf.setFont(undefined, "normal");
     pdf.text(`Event Date: ${eventDate}`, pageWidth / 2, 85, {
       align: "center",
     });
-
     pdf.setFontSize(11);
     pdf.setFont(undefined, "italic");
     pdf.text(`Report Generated: ${reportGenTime}`, pageWidth / 2, 105, {
       align: "center",
     });
-
     pdf.setFontSize(12);
     pdf.setFont(undefined, "bold");
     pdf.text(`Total Attendees: ${guests.length}`, pageWidth / 2, 130, {
       align: "center",
     });
 
-    // ===== PAGE 2: GENDER & DEPARTMENT STATS =====
     pdf.addPage();
     pdf.setFontSize(16);
     pdf.setFont(undefined, "bold");
     pdf.text("Attendance Statistics - Overview", 15, 15);
 
-    // Gender Summary
-    pdf.setFontSize(12);
-    pdf.text("Gender Distribution", 20, 35);
-    const genderLabels = Object.keys(genderCounts);
-    const genderData = Object.values(genderCounts);
-    const genderTotal = genderData.reduce((a, b) => a + b, 0);
+    let currentY = 25;
+    currentY = drawPieChartWithLegend(
+      pdf,
+      "Gender Distribution",
+      genderCounts,
+      colors,
+      20,
+      currentY,
+      25,
+    );
 
-    let legendY = 45;
-    genderLabels.forEach((label, index) => {
-      const percentage = ((genderData[index] / genderTotal) * 100).toFixed(1);
-      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(25, legendY, 4, 4, "F");
-      pdf.setFontSize(10);
-      pdf.setFont(undefined, "normal");
-      pdf.text(
-        `${label}: ${genderData[index]} (${percentage}%)`,
-        32,
-        legendY + 3,
-      );
-      legendY += 8;
+    const topDepts = {};
+    const sortedDepts = Object.entries(deptCounts).sort((a, b) => b[1] - a[1]);
+    let otherCount = 0;
+    sortedDepts.forEach((d, i) => {
+      if (i < 6) topDepts[d[0]] = d[1];
+      else otherCount += d[1];
     });
+    if (otherCount > 0) topDepts["Others"] = otherCount;
 
-    // Department Summary (Top 10)
-    pdf.setFontSize(12);
-    pdf.setFont(undefined, "bold");
-    pdf.text("Department Distribution (Top 10)", 110, 35);
-    const deptLabels = Object.keys(deptCounts).slice(0, 10);
-    const deptData = deptLabels.map((l) => deptCounts[l]);
-    const deptTotal = guests.length;
+    currentY = drawPieChartWithLegend(
+      pdf,
+      "Department Distribution (Top 6)",
+      topDepts,
+      colors,
+      20,
+      currentY,
+      25,
+    );
 
-    legendY = 45;
-    deptLabels.forEach((label, index) => {
-      const percentage = ((deptData[index] / deptTotal) * 100).toFixed(1);
-      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(115, legendY, 4, 4, "F");
-      pdf.setFontSize(8);
-      pdf.setFont(undefined, "normal");
-      const truncLabel =
-        label.length > 25 ? label.substring(0, 22) + "..." : label;
-      pdf.text(
-        `${truncLabel}: ${deptData[index]} (${percentage}%)`,
-        122,
-        legendY + 3,
-      );
-      legendY += 7;
-    });
-
-    // ===== PAGE 3: CLAIM TYPES =====
     pdf.addPage();
     pdf.setFontSize(16);
     pdf.setFont(undefined, "bold");
-    pdf.text("Attendance Statistics - Claim Type", 15, 15);
+    pdf.text("Attendance Statistics - Claim Type (Active Phase)", 15, 15);
+    drawPieChartWithLegend(
+      pdf,
+      "Claim Type Distribution",
+      claimCounts,
+      colors,
+      20,
+      25,
+      30,
+    );
 
-    pdf.setFontSize(12);
-    pdf.text("Claim Type Distribution", 20, 40);
-    const claimLabels = Object.keys(claimCounts);
-    const claimData = Object.values(claimCounts);
-    const claimTotal = claimData.reduce((a, b) => a + b, 0);
-
-    legendY = 55;
-    claimLabels.forEach((label, index) => {
-      const percentage = ((claimData[index] / claimTotal) * 100).toFixed(1);
-      pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-      pdf.rect(25, legendY, 4, 4, "F");
-      pdf.setFontSize(11);
-      pdf.setFont(undefined, "normal");
-      pdf.text(
-        `${label}: ${claimData[index]} (${percentage}%)`,
-        32,
-        legendY + 3,
-      );
-      legendY += 10;
-    });
-
-    // ===== PAGE 4+: THE BIG DATA TABLE =====
     pdf.addPage();
     pdf.setFontSize(14);
     pdf.setFont(undefined, "bold");
-    pdf.text("Detailed Attendance Records", 15, 15);
+    pdf.text("Detailed Attendance Summary", 15, 15);
 
+    // PDF Table upgraded to show Session History instead of overwriting regTimes
     const tableData = guests.map((g) => [
       g.clientId,
       g.name || "N/A",
       g.id || "N/A",
       g.dept || "N/A",
       g.gender || "N/A",
-      g.isAuthorizedClaim === 1
-        ? `Via ${g.representativeName || "Rep"}`
-        : "Self",
-      g.regTime || "N/A",
+      g.sessions_attended || "1",
     ]);
 
-    // REPLACE: pdf.autoTable({...})
-    // WITH THIS:
     autoTable(pdf, {
       head: [
         [
@@ -812,8 +994,7 @@ app.post("/api/admin/generate-report", (req, res) => {
           "Employee ID",
           "Department",
           "Gender",
-          "Claim Type",
-          "Registration Time",
+          "Sessions Attended",
         ],
       ],
       body: tableData,
@@ -828,7 +1009,6 @@ app.post("/api/admin/generate-report", (req, res) => {
       alternateRowStyles: { fillColor: [240, 240, 240] },
       margin: { top: 25, right: 10, bottom: 15, left: 10 },
       didDrawPage: (data) => {
-        // Note: Use pdf.internal.getNumberOfPages() for total count in Node
         const pageCount = pdf.internal.getNumberOfPages();
         pdf.setFontSize(8);
         pdf.text(
@@ -856,10 +1036,17 @@ app.post("/api/admin/generate-report", (req, res) => {
 });
 
 app.get("/api/admin/machine-history", (req, res) => {
-  res.json(getEventHistory(50));
+  const startTime = db
+    .prepare("SELECT value FROM settings WHERE key = 'last_start_time'")
+    .get()?.value;
+  const history = db
+    .prepare(
+      `SELECT * FROM machine_history WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 50`,
+    )
+    .all(startTime || "1970-01-01 00:00:00");
+  res.json(history);
 });
 
-// --- New Endpoint for Admin Stats ---
 app.get("/api/admin/stats", (req, res) => {
   const totalGuests = db
     .prepare("SELECT COUNT(*) as count FROM guests")
@@ -868,10 +1055,11 @@ app.get("/api/admin/stats", (req, res) => {
     .prepare("SELECT COUNT(*) as count FROM guests WHERE attended = 1")
     .get().count;
   const proxies = db
-    .prepare("SELECT COUNT(*) as count FROM guests WHERE isAuthorizedClaim = 1")
-    .get().count;
+    .prepare(
+      "SELECT COUNT(*) as count FROM attendance_logs WHERE isAuthorizedClaim = 1",
+    )
+    .get().count; // Upgraded to count from logs
 
-  // Uptime Calculation
   const diff = Date.now() - serverStartTime;
   const hours = Math.floor(diff / 3600000)
     .toString()
@@ -893,20 +1081,13 @@ app.get("/api/admin/stats", (req, res) => {
   });
 });
 
-// --- 6. START SERVER ---
-// ... (CSV Export and Stats routes remain the same) ...
-
 const PORT = 5000;
 server.listen(PORT, "0.0.0.0", () => {
   const nets = require("os").networkInterfaces();
   const address = Object.values(nets)
     .flat()
     .find((i) => i.family === "IPv4" && !i.internal)?.address;
-  console.log(`
-  🚀 EVENTFIE BACKEND ONLINE [LIFECYCLE MODE]
-  -------------------------------------------
-  Local: http://localhost:${PORT}
-  Network: http://${address}:${PORT}
-  -------------------------------------------
-  `);
+  console.log(
+    `\n🚀 EVENTFIE BACKEND ONLINE [RELATIONAL RECOVERY MODE]\nLocal: http://localhost:${PORT}\nNetwork: http://${address}:${PORT}\n`,
+  );
 });
