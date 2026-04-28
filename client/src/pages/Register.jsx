@@ -14,7 +14,7 @@ const Register = () => {
   const [isJoined, setIsJoined] = useState(!!savedOwner && !!savedStation);
   const [isSyncing, setIsSyncing] = useState(false);
   const [eventInfo, setEventInfo] = useState({
-    eventName: "EventFie",
+    eventName: "Kiesys",
     eventDate: "",
     eventStatus: "empty",
   });
@@ -27,12 +27,12 @@ const Register = () => {
         const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
         const data = await res.json();
         setEventInfo({
-          eventName: data.eventName || "EventFie",
+          eventName: data.eventName || "Kiesys",
           eventDate: data.eventDate || "",
           eventStatus: data.eventStatus || "empty",
         });
       } catch (err) {
-        console.error("Mount Sync Failed:", err);
+        console.error("Sync error:", err);
       } finally {
         setIsSyncing(false);
       }
@@ -69,11 +69,11 @@ const Register = () => {
 
   const handleJoinTerminal = () => {
     if (!machineOwner.trim()) {
-      alert("Please enter the terminal owner name.");
+      alert("Please enter your name.");
       return;
     }
 
-    const newStationId = `${machineOwner} Device`;
+    const newStationId = `${machineOwner} Workstation`;
     window.localStorage.setItem("machineOwner", machineOwner);
     window.localStorage.setItem("stationId", newStationId);
     setStationId(newStationId);
@@ -102,22 +102,20 @@ const Register = () => {
         body: JSON.stringify({ ...formData, stationId }),
       });
 
-      if (response.ok) {
-        alert("Registration Successful!");
-        setSelectedUser(null);
-      } else {
+      if (!response.ok) {
         const errorData = await response.json();
         alert(errorData?.error || "Registration failed.");
+        throw new Error("Registration Failed");
       }
     } catch (err) {
       console.error("Registration error:", err);
-      alert("Network Error: Could not save.");
+      throw err; // Throws error back to form so it doesn't proceed to Step 5 if it fails
     }
   };
 
   if (isSyncing && !isJoined) {
     return (
-      <div className="min-h-screen bg-bank-bg flex items-center justify-center text-bank-cream">
+      <div className="min-h-screen bg-ky-bg flex items-center justify-center text-ky-text">
         <div className="text-center">
           <p className="text-lg font-bold">Checking event status...</p>
         </div>
@@ -127,25 +125,24 @@ const Register = () => {
 
   if (!isJoined) {
     return (
-      <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6 text-bank-cream">
-        <div className="w-full max-w-md bg-bank-surface border border-bank-border rounded-[32px] p-10 shadow-2xl text-center">
-          <h1 className="text-3xl font-black mb-4">Volunteer Terminal</h1>
-          <p className="text-bank-muted mb-8">
-            Enter the terminal owner's name to register this workstation with
-            the admin dashboard.
+      <div className="min-h-screen bg-ky-bg flex items-center justify-center p-6 text-ky-text">
+        <div className="w-full max-w-md bg-ky-surface border border-ky-border rounded-[32px] p-10 shadow-2xl text-center">
+          <h1 className="text-3xl font-black mb-4">Registration Station</h1>
+          <p className="text-ky-muted mb-8">
+            Enter your name to register this workstation with the system.
           </p>
 
           <input
             type="text"
             value={machineOwner}
             onChange={(e) => setMachineOwner(e.target.value)}
-            placeholder="Terminal Owner Name"
-            className="w-full p-4 rounded-2xl border border-bank-border bg-bank-bg text-bank-cream mb-6 outline-none focus:border-bank-accent"
+            placeholder="Your Name"
+            className="w-full p-4 rounded-2xl border border-ky-border bg-ky-bg text-ky-text mb-6 outline-none focus:border-ky-button-primary"
           />
 
           <button
             onClick={handleJoinTerminal}
-            className="w-full py-4 rounded-2xl bg-bank-accent text-bank-bg font-bold uppercase hover:brightness-110 transition"
+            className="w-full py-4 rounded-2xl bg-ky-button-primary text-ky-bg font-bold uppercase hover:brightness-110 transition"
           >
             Join Event
           </button>
@@ -156,9 +153,9 @@ const Register = () => {
 
   if (isSyncing) {
     return (
-      <div className="min-h-screen bg-bank-bg flex items-center justify-center text-bank-cream">
+      <div className="min-h-screen bg-ky-bg flex items-center justify-center text-ky-text">
         <div className="text-center">
-          <p className="text-lg font-bold">Connecting this terminal...</p>
+          <p className="text-lg font-bold">Connecting workstation...</p>
         </div>
       </div>
     );
@@ -166,42 +163,41 @@ const Register = () => {
 
   if (eventInfo.eventStatus !== "active") {
     return (
-      <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6 text-bank-cream">
-        <div className="w-full max-w-md bg-bank-surface border border-bank-border rounded-[32px] p-12 shadow-2xl text-center">
+      <div className="min-h-screen bg-ky-bg flex items-center justify-center p-6 text-ky-text">
+        <div className="w-full max-w-md bg-ky-surface border border-ky-border rounded-[32px] p-12 shadow-2xl text-center">
           <div className="mb-10">
-            <div className="w-24 h-24 bg-bank-accent/10 rounded-full flex items-center justify-center mx-auto mb-6">
+            <div className="w-24 h-24 bg-ky-button-secondary/10 rounded-full flex items-center justify-center mx-auto mb-6">
               <span className="text-5xl">🔌</span>
             </div>
             <h1 className="text-3xl font-black uppercase tracking-tight mb-2">
-              Waiting for Event
+              Standby Mode
             </h1>
-            <p className="text-bank-muted font-medium">
-              This terminal is connected and waiting for the admin to start the
-              event.
+            <p className="text-ky-muted font-medium">
+              Workstation is connected and ready. Waiting for event activation.
             </p>
           </div>
 
           <div className="space-y-6">
-            <div className="bg-bank-bg/50 border border-bank-border/30 rounded-2xl p-6">
-              <p className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-2">
-                Station ID
+            <div className="bg-ky-bg/50 border border-ky-border/30 rounded-2xl p-6">
+              <p className="text-[10px] font-black uppercase tracking-widest text-ky-muted mb-2">
+                Workstation ID
               </p>
-              <p className="text-2xl font-black text-bank-accent font-mono">
+              <p className="text-2xl font-black text-ky-button-primary font-mono">
                 {stationId}
               </p>
-              <p className="text-xs text-bank-muted mt-2">
-                Owner: {machineOwner}
+              <p className="text-xs text-ky-muted mt-2">
+                Operator: {machineOwner}
               </p>
             </div>
 
-            <div className="bg-bank-bg/50 border border-bank-border/30 rounded-2xl p-6">
-              <p className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-2">
+            <div className="bg-ky-bg/50 border border-ky-border/30 rounded-2xl p-6">
+              <p className="text-[10px] font-black uppercase tracking-widest text-ky-muted mb-2">
                 Event
               </p>
-              <p className="text-xl font-bold text-bank-cream">
+              <p className="text-xl font-bold text-ky-text">
                 {eventInfo.eventName}
               </p>
-              <p className="text-xs text-bank-muted mt-1">
+              <p className="text-xs text-ky-muted mt-1">
                 {eventInfo.eventDate || "No date set"}
               </p>
             </div>
@@ -212,14 +208,14 @@ const Register = () => {
   }
 
   return (
-    <div className="min-h-screen bg-bank-bg text-bank-cream p-6 transition-colors duration-500">
+    <div className="min-h-screen bg-ky-bg text-ky-text p-6 transition-colors duration-500">
       <header className="max-w-4xl mx-auto flex justify-between items-center mb-12">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter text-bank-accent">
+          <h1 className="text-4xl font-black tracking-tighter text-ky-button-primary">
             {eventInfo.eventName}
           </h1>
-          <p className="text-[10px] font-black text-bank-muted tracking-widest uppercase">
-            {eventInfo.eventDate || "Volunteer Registration"} • {stationId}
+          <p className="text-[10px] font-black text-ky-muted tracking-widest uppercase">
+            {eventInfo.eventDate || "Registration"} • {stationId}
           </p>
         </div>
       </header>

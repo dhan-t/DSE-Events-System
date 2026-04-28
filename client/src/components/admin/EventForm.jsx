@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Monitor, Save, Calendar, Info } from 'lucide-react';
-import M3Button from '../common/Button';
+import React, { useState } from "react";
+import { Monitor, Save, Calendar, Info } from "lucide-react";
+import M3Button from "../common/Button";
 
 const EventForm = ({ initialData, onSave, guestCount }) => {
   const [form, setForm] = useState(initialData);
@@ -16,22 +16,26 @@ const EventForm = ({ initialData, onSave, guestCount }) => {
           {/* Left: Metadata */}
           <div className="space-y-6">
             <div className="space-y-2">
-              <label className="text-[10px] font-bold text-bank-muted uppercase tracking-widest">Event Name</label>
-              <input 
+              <label className="text-[10px] font-bold text-bank-muted uppercase tracking-widest">
+                Event Name
+              </label>
+              <input
                 className="w-full bg-bank-bg border border-bank-border rounded-2xl p-4 outline-none focus:border-bank-accent transition-all"
                 value={form.name}
-                onChange={e => setForm({...form, name: e.target.value})}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="Ex: Q3 Shareholder Meeting"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-bold text-bank-muted uppercase tracking-widest">Scheduled Date</label>
-              <input 
+              <label className="text-[10px] font-bold text-bank-muted uppercase tracking-widest">
+                Scheduled Date
+              </label>
+              <input
                 type="date"
                 className="w-full bg-bank-bg border border-bank-border rounded-2xl p-4 outline-none focus:border-bank-accent transition-all text-white [color-scheme:dark]"
                 value={form.date}
-                onChange={e => setForm({...form, date: e.target.value})}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
               />
             </div>
           </div>
@@ -46,14 +50,19 @@ const EventForm = ({ initialData, onSave, guestCount }) => {
                 <span className="text-xs font-mono">SERVER-MAIN (Host)</span>
                 <div className="w-2 h-2 rounded-full bg-green-500" />
               </div>
-              <p className="text-[10px] text-bank-muted mt-4 italic">Other laptops on the network will appear here automatically once they connect.</p>
+              <p className="text-[10px] text-bank-muted mt-4 italic">
+                Other laptops on the network will appear here automatically once
+                they connect.
+              </p>
             </div>
           </div>
         </div>
 
         <div className="mt-12 flex items-center justify-between border-t border-bank-border pt-8">
           <div className="text-xs text-bank-muted">
-            Ready to process <span className="text-bank-accent font-bold">{guestCount}</span> records.
+            Ready to process{" "}
+            <span className="text-bank-accent font-bold">{guestCount}</span>{" "}
+            records.
           </div>
           <M3Button size="lg" onClick={() => onSave(form)}>
             Initialize Dashboard

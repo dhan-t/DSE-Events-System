@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Search } from "lucide-react";
 
-// ❗ Make sure 'searchProvider' is added to this list of props:
 const UserSearch = ({ onSelect, disabled, searchProvider }) => {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -41,26 +40,36 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
   };
 
   return (
-    <div className="relative w-full">
+    <div
+      style={{ fontFamily: "'Roboto', sans-serif" }}
+      className="relative w-full"
+    >
+      {/* SEARCH INPUT */}
       <div
-        className={`flex items-center bg-bank-surface border border-bank-border rounded-full px-6 py-4 transition-all focus-within:ring-2 focus-within:ring-bank-accent focus-within:bg-bank-hover ${disabled ? "opacity-50 grayscale" : ""}`}
+        className={`flex items-center bg-ky-bg border-2 border-ky-border rounded-[24px] px-6 py-4 transition-all focus-within:border-ky-button-primary focus-within:shadow-sm ${
+          disabled ? "opacity-50 grayscale" : ""
+        }`}
       >
-        <Search className="text-bank-muted mr-4" size={24} />
+        <Search className="text-ky-muted mr-4 flex-shrink-0" size={24} />
         <input
           type="text"
-          className="bg-transparent border-none outline-none text-xl text-bank-cream placeholder:text-bank-muted w-full"
-          placeholder="Enter ID or Name..."
+          className="bg-transparent border-none outline-none text-lg text-ky-text font-bold placeholder:text-ky-muted placeholder:font-bold placeholder:uppercase w-full"
+          placeholder="ENTER ID OR NAME..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
+          autoFocus
         />
       </div>
 
+      {/* DROPDOWN RESULTS */}
       {results.length > 0 && !disabled && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-bank-surface border border-bank-border rounded-[28px] overflow-hidden shadow-2xl z-40">
+        <div className="absolute top-full left-0 right-0 mt-3 bg-ky-surface border border-ky-border rounded-[24px] overflow-hidden shadow-xl z-40">
           {results.map((user, index) => {
             const isClaimed = user.attended === 1;
+            const isActive = index === activeIndex;
+
             return (
               <button
                 key={user.clientId}
@@ -70,32 +79,43 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
                     setQuery("");
                   }
                 }}
-                onMouseEnter={() => setActiveIndex(index)}
+                onMouseEnter={() => !isClaimed && setActiveIndex(index)}
                 disabled={isClaimed}
-                className={`w-full p-6 text-left transition-all flex justify-between items-center group
-                  ${isClaimed ? "bg-bank-bg/50 opacity-50 cursor-not-allowed text-bank-muted" : index === activeIndex ? "bg-bank-accent text-bank-bg shadow-inner" : "hover:bg-bank-hover text-bank-cream"}`}
+                className={`w-full p-5 text-left transition-all flex justify-between items-center group border-b border-ky-border last:border-none
+                  ${
+                    isClaimed
+                      ? "bg-ky-bg/40 opacity-60 cursor-not-allowed text-ky-muted"
+                      : isActive
+                        ? "bg-ky-button-primary text-white"
+                        : "hover:bg-ky-bg text-ky-text"
+                  }`}
               >
                 <div>
                   <p
-                    className={`text-lg font-bold ${isClaimed ? "line-through" : ""}`}
+                    className={`text-sm font-black uppercase tracking-tight ${
+                      isClaimed ? "line-through opacity-70" : ""
+                    }`}
                   >
                     {user.name}
                   </p>
 
                   <p
-                    className={`text-xs italic ${index === activeIndex && !isClaimed ? "text-bank-bg/70" : "text-bank-muted"}`}
+                    className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${
+                      isActive && !isClaimed ? "text-white/80" : "text-ky-muted"
+                    }`}
                   >
-                    {user.dept} • {user.id || "NON-EMPLOYEE"}
+                    {user.dept} <span className="mx-1 opacity-50">•</span>{" "}
+                    {user.id || "NON-EMPLOYEE"}
                   </p>
                 </div>
 
                 {isClaimed ? (
-                  <span className="text-[10px] font-black uppercase tracking-tighter bg-red-500/20 text-red-400 px-3 py-1 rounded-full">
-                    Already Claimed
+                  <span className="text-[10px] font-black uppercase tracking-widest bg-red-500/10 text-red-500 px-3 py-1.5 rounded-lg border border-red-500/20">
+                    Claimed
                   </span>
-                ) : index === activeIndex ? (
-                  <span className="text-[10px] font-black uppercase tracking-tighter opacity-80">
-                    Press Enter to Select
+                ) : isActive ? (
+                  <span className="text-[10px] font-black uppercase tracking-widest opacity-90">
+                    ↵ Select
                   </span>
                 ) : null}
               </button>

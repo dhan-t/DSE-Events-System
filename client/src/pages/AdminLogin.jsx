@@ -24,68 +24,77 @@ const AdminLogin = () => {
           "adminUser",
           JSON.stringify({ username: data.username }),
         );
+        // 🎯 Route updated to match the new 3-State Architecture
         navigate("/admin/dashboard");
       } else alert(data.error || "Authentication Failed.");
     } catch (err) {
-      alert("Server offline.");
+      alert("Server connection failed.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-bank-surface border border-bank-border rounded-[40px] p-10 shadow-2xl animate-in fade-in duration-700">
+    <div
+      style={{ fontFamily: "'Roboto', sans-serif" }}
+      className="min-h-screen bg-ky-bg flex items-center justify-center p-6 text-ky-text"
+    >
+      <div className="w-full max-w-md bg-ky-surface border border-ky-border rounded-[32px] p-10 shadow-xl animate-in fade-in zoom-in-95 duration-500">
+        {/* HEADER SECTION */}
         <div className="text-center mb-10">
-          <div className="w-16 h-16 bg-bank-accent/10 rounded-2xl flex items-center justify-center mx-auto mb-4 text-bank-accent">
+          <div className="w-16 h-16 bg-ky-button-primary/10 border border-ky-button-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-5 text-ky-button-primary shadow-sm">
             <ShieldCheck size={32} />
           </div>
-          <h1 className="text-3xl font-black text-bank-cream uppercase italic tracking-tighter">
-            AURA Access
+          <h1 className="text-3xl font-black uppercase tracking-tight">
+            KiESys Access
           </h1>
-          <p className="text-bank-muted text-[10px] font-black uppercase tracking-widest mt-1">
-            Personnel Verification Required
+          <p className="text-ky-muted text-xs font-bold uppercase tracking-widest mt-2">
+            Administrator Verification
           </p>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        {/* AUTH FORM */}
+        <form onSubmit={handleLogin} className="space-y-5">
           <div className="relative">
-            <User className="absolute left-4 top-4 text-bank-muted" size={18} />
+            <User className="absolute left-4 top-4 text-ky-muted" size={18} />
             <input
               type="text"
               required
               placeholder="Username"
-              className="w-full pl-12 pr-4 py-4 bg-bank-bg border border-bank-border rounded-2xl outline-none focus:border-bank-accent text-bank-cream font-bold"
+              className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
               onChange={(e) => setUsername(e.target.value)}
             />
           </div>
+
           <div className="relative">
-            <Lock className="absolute left-4 top-4 text-bank-muted" size={18} />
+            <Lock className="absolute left-4 top-4 text-ky-muted" size={18} />
             <input
               type="password"
               required
               placeholder="Password"
-              className="w-full pl-12 pr-4 py-4 bg-bank-bg border border-bank-border rounded-2xl outline-none focus:border-bank-accent text-bank-cream font-bold"
+              className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
+
           <button
             disabled={loading}
-            className="w-full py-5 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl"
+            className="w-full py-5 mt-2 bg-ky-button-primary text-white font-black uppercase tracking-widest text-sm rounded-xl hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-lg disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center"
           >
             {loading ? (
-              <Loader2 className="animate-spin mx-auto" size={20} />
+              <Loader2 className="animate-spin" size={20} />
             ) : (
-              "Authorize Entry"
+              "Authenticate"
             )}
           </button>
         </form>
 
+        {/* FOOTER ACTION */}
         <button
           onClick={() => navigate("/resetpass")}
-          className="w-full mt-8 text-[9px] font-black text-bank-muted uppercase tracking-[0.2em] hover:text-bank-accent transition-colors"
+          className="w-full mt-8 text-[10px] font-bold text-ky-muted uppercase tracking-widest hover:text-ky-button-primary transition-colors"
         >
-          Emergency Key Reset
+          Reset Password
         </button>
       </div>
     </div>

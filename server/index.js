@@ -11,6 +11,7 @@ const bcrypt = require("bcrypt");
 const { jsPDF } = require("jspdf");
 const autoTable =
   require("jspdf-autotable").default || require("jspdf-autotable");
+const { exec } = require("child_process"); // Native OS integration
 
 // --- 1. INITIALIZATION ---
 const app = express();
@@ -73,7 +74,7 @@ const ensureEventFolders = (eventName) => {
   return { eventFolder, sessionFolder, photoDir, sigDir };
 };
 
-// --- DATABASE SETUP (UPGRADED TO RELATIONAL MODEL) ---
+// --- DATABASE SETUP (RELATIONAL MODEL) ---
 const db = new Database(path.join(__dirname, "eventfie.db"));
 db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
@@ -99,7 +100,6 @@ db.exec(`
     sessions_attended TEXT
   );
 
-  -- 🎯 NEW TABLE: Tracks every individual check-in across multiple days
   CREATE TABLE IF NOT EXISTS attendance_logs (
     logId INTEGER PRIMARY KEY AUTOINCREMENT,
     clientId TEXT,
@@ -132,7 +132,7 @@ const getEventName = () =>
   db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
     ?.value || "unnamed_event";
 
-// 🎯 MULTI-SHEET EXPORT ENGINE
+// --- MULTI-SHEET EXPORT ENGINE ---
 const saveRegisteredLogToDisk = (eventName) => {
   const guests = db.prepare("SELECT * FROM guests").all();
   if (guests.length === 0) return null;
@@ -143,7 +143,7 @@ const saveRegisteredLogToDisk = (eventName) => {
     parseInt(getCurrentSessionFolder(eventName).replace("session_", "")) || 1;
   const wb = xlsx.utils.book_new();
 
-  // --- SHEET 1: MASTER OVERVIEW ---
+  // SHEET 1: MASTER OVERVIEW
   const masterData = guests.map((guest) => {
     const row = {
       CLIENTID: guest.clientId,
@@ -166,15 +166,13 @@ const saveRegisteredLogToDisk = (eventName) => {
     "Master Overview",
   );
 
-  // --- SHEETS 2 to N: DAILY AUDIT LOGS ---
+  // SHEETS 2 to N: DAILY AUDIT LOGS
   const allLogs = db
     .prepare(
-      `
-    SELECT l.*, g.name, g.id as empId, g.dept 
-    FROM attendance_logs l 
-    JOIN guests g ON l.clientId = g.clientId
-    ORDER BY l.regTime ASC
-  `,
+      `SELECT l.*, g.name, g.id as empId, g.dept 
+       FROM attendance_logs l 
+       JOIN guests g ON l.clientId = g.clientId
+       ORDER BY l.regTime ASC`,
     )
     .all();
 
@@ -254,7 +252,8 @@ io.on("connection", (socket) => {
       status: "connected",
     };
 
-    activeMachines.set(socket.id, machineInfo);
+    activeMachines.set(stationId, { ...machineInfo, status: "connected" });
+
     db.prepare(
       `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
@@ -273,13 +272,16 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    const machineInfo = activeMachines.get(socket.id);
     const eventStatus =
       db.prepare("SELECT value FROM settings WHERE key = 'eventStatus'").get()
         ?.value || "empty";
     const eventName = getEventName();
 
-    if (machineInfo) {
+    const entry = [...activeMachines.entries()].find(
+      ([, v]) => v.id === socket.id,
+    );
+    if (entry) {
+      const [stationKey, machineInfo] = entry;
       db.prepare(
         `INSERT INTO machine_history (socketId, stationId, nickname, ip, action, eventName, eventStatus, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
@@ -292,14 +294,20 @@ io.on("connection", (socket) => {
         eventStatus,
         new Date().toISOString(),
       );
+
+      activeMachines.set(stationKey, {
+        ...machineInfo,
+        status: "disconnected",
+      });
     }
 
-    activeMachines.delete(socket.id);
     io.emit("update_machines", Array.from(activeMachines.values()));
   });
 });
 
 // --- API ROUTES ---
+
+app.get("/api/ping", (req, res) => res.json({ ok: true }));
 
 app.get("/api/guests/search", (req, res) => {
   const { q } = req.query;
@@ -333,6 +341,12 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
     const masterlistPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
 
     fs.copyFileSync(req.file.path, masterlistPath);
+
+    const metaPath = path.join(eventFolder, "meta.json");
+    fs.writeFileSync(
+      metaPath,
+      JSON.stringify({ eventName, eventDate }, null, 2),
+    );
 
     const workbook = xlsx.readFile(req.file.path);
     const results = xlsx.utils.sheet_to_json(
@@ -377,15 +391,18 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
       io.emit("status_change", { status: "waiting" });
       res.json({ success: true, count: results.length });
     } else {
+      if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
       res.status(400).json({ error: "The Excel file is empty" });
     }
   } catch (err) {
     console.error("❌ Excel Upload Error:", err);
+    if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     res.status(500).json({ error: "Failed to process Excel file" });
   }
 });
 
-// Admin Auth
+// --- ADMIN AUTH ---
+
 app.post("/api/admin/create", async (req, res) => {
   try {
     const hashedPassword = await bcrypt.hash(req.body.password, 10);
@@ -432,6 +449,27 @@ app.post("/api/admin/reset-password", async (req, res) => {
   }
 });
 
+app.get("/api/admin/users", (req, res) => {
+  const users = db.prepare("SELECT id, username, created_at FROM users").all();
+  res.json(users);
+});
+
+app.delete("/api/admin/remove-user", (req, res) => {
+  const count = db.prepare("SELECT COUNT(*) as count FROM users").get().count;
+  if (count <= 1)
+    return res
+      .status(400)
+      .json({ error: "Cannot remove the last admin account." });
+
+  const result = db
+    .prepare("DELETE FROM users WHERE username = ?")
+    .run(req.body.username);
+  if (result.changes > 0) res.json({ success: true });
+  else res.status(404).json({ error: "User not found" });
+});
+
+// --- EVENT STATE ---
+
 app.get("/api/admin/current-state", (req, res) => {
   const eventName =
     db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
@@ -458,7 +496,16 @@ app.get("/api/admin/old-events", (req, res) => {
       .filter((f) => fs.lstatSync(path.join(assetsRoot, f)).isDirectory())
       .map((folder) => {
         const folderPath = path.join(assetsRoot, folder);
-        return { name: folder, createdAt: fs.statSync(folderPath).birthtime };
+        const metaPath = path.join(folderPath, "meta.json");
+        const meta = fs.existsSync(metaPath)
+          ? JSON.parse(fs.readFileSync(metaPath, "utf8"))
+          : {};
+        return {
+          name: folder,
+          displayName: meta.eventName || folder,
+          eventDate: meta.eventDate || "Unknown",
+          createdAt: fs.statSync(folderPath).birthtime,
+        };
       })
       .sort((a, b) => b.createdAt - a.createdAt);
     res.json({ events });
@@ -467,139 +514,14 @@ app.get("/api/admin/old-events", (req, res) => {
   }
 });
 
-// 🎯 MULTI-SHEET RERUN ENGINE
-app.post("/api/admin/rerun-old-event", (req, res) => {
-  const { eventName, allowNewRegistrations } = req.body;
-  const eventFolder = path.join(assetsRoot, sanitizeFileName(eventName));
-  const initialPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
-  const registeredLogPath = path.join(
-    eventFolder,
-    `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`,
-  );
-
-  if (!fs.existsSync(initialPath))
-    return res.status(404).json({ error: "Initial Masterlist missing." });
-
-  try {
-    const folders = fs
-      .readdirSync(eventFolder)
-      .filter((f) => f.startsWith("session_"));
-    const nextNum =
-      folders.length > 0
-        ? Math.max(
-            ...folders.map((f) => parseInt(f.replace("session_", "")) || 0),
-          ) + 1
-        : 1;
-    const newSessionName = `session_${nextNum}`;
-
-    db.transaction(() => {
-      db.prepare("DELETE FROM guests").run();
-      db.prepare("DELETE FROM attendance_logs").run();
-
-      const insertGuest = db.prepare(
-        `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      );
-      const insertLog = db.prepare(`
-        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      if (fs.existsSync(registeredLogPath)) {
-        const regWb = xlsx.readFile(registeredLogPath);
-
-        // Restore Master List
-        const masterRows = xlsx.utils.sheet_to_json(
-          regWb.Sheets["Master Overview"] || regWb.Sheets[regWb.SheetNames[0]],
-        );
-        for (const row of masterRows) {
-          const clientId = (row["CLIENTID"] || "").toString();
-          const history = row["Sessions Attended"] || "";
-
-          // Gatekeeper logic for rerun
-          const attendedState =
-            !allowNewRegistrations && history !== "" ? 1 : 0;
-
-          insertGuest.run(
-            clientId,
-            (row["EMPLOYEE ID"] || "").toString(),
-            row["Name of Client"] || "Unknown",
-            row["Gender"] || "",
-            row["Cellphone Number"] || "",
-            row["Department/Remarks"] || "",
-            attendedState,
-            history,
-          );
-        }
-
-        // Restore Session Logs
-        const sessionSheets = regWb.SheetNames.filter((name) =>
-          name.startsWith("Session_"),
-        );
-        for (const sheetName of sessionSheets) {
-          const sNum = sheetName.replace("Session_", "");
-          const logRows = xlsx.utils.sheet_to_json(regWb.Sheets[sheetName]);
-          for (const row of logRows) {
-            insertLog.run(
-              (row["CLIENTID"] || "").toString(),
-              sNum,
-              row["Registration Time"],
-              row["Authorized Claim"] === "YES" ? 1 : 0,
-              row["Representative Name"] || "",
-              row["Captured Photo"]?.includes("/assets/")
-                ? row["Captured Photo"].split("/assets/")[1]
-                : null,
-              row["Signature"]?.includes("/assets/")
-                ? row["Signature"].split("/assets/")[1]
-                : null,
-              row["Workstation"] || "",
-            );
-          }
-        }
-      } else {
-        // Fallback: Just masterlist
-        const masterRows = xlsx.utils.sheet_to_json(
-          xlsx.readFile(initialPath).Sheets[0],
-        );
-        for (const row of masterRows) {
-          insertGuest.run(
-            (row["CLIENTID"] || "").toString(),
-            (row["EMPLOYEE ID"] || "").toString(),
-            row["Name of Client"] || "Unknown",
-            row["Gender"] || "",
-            row["Cellphone Number"] || "",
-            row["Others/Remarks"] || "",
-            0,
-            "",
-          );
-        }
-      }
-
-      db.prepare(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-      ).run("currentSessionPath", newSessionName);
-      db.prepare("UPDATE settings SET value = ? WHERE key = 'eventName'").run(
-        eventName,
-      );
-      db.prepare(
-        "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
-      ).run();
-    })();
-
-    io.emit("status_change", { status: "active" });
-    res.json({ success: true, session: nextNum });
-  } catch (err) {
-    console.error("❌ Rerun Error:", err);
-    res
-      .status(500)
-      .json({ error: "Rerun failed. Check terminal for logic errors." });
-  }
-});
-
 app.post("/api/admin/start-event", (req, res) => {
   try {
     db.prepare(
       "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
     ).run();
+    db.prepare(
+      "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
+    ).run(new Date().toISOString());
     io.emit("status_change", { status: "active" });
     res.json({ success: true });
   } catch (err) {
@@ -643,7 +565,178 @@ app.post("/api/admin/reset-system", (req, res) => {
   }
 });
 
-// 🎯 RELATIONAL REGISTRATION LOGIC
+// --- OS INTEGRATION ---
+app.post("/api/admin/open-folder", (req, res) => {
+  try {
+    const eventName = getEventName();
+
+    if (!eventName || eventName === "empty" || eventName === "unnamed_event") {
+      return res.status(400).json({ error: "No active event to open." });
+    }
+
+    const folderPath = getEventFolder(eventName);
+
+    if (!fs.existsSync(folderPath)) {
+      return res
+        .status(404)
+        .json({ error: "Event folder does not exist yet on disk." });
+    }
+
+    let command = "";
+    switch (process.platform) {
+      case "darwin":
+        command = `open "${folderPath}"`;
+        break;
+      case "win32":
+        command = `explorer "${folderPath}"`;
+        break;
+      default:
+        command = `xdg-open "${folderPath}"`;
+        break;
+    }
+
+    exec(command, (err) => {
+      if (err) {
+        console.error("❌ Failed to open folder:", err);
+        return res.status(500).json({ error: "Failed to execute OS command." });
+      }
+      res.json({ success: true });
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
+// --- MULTI-SHEET RERUN ENGINE ---
+
+app.post("/api/admin/rerun-old-event", (req, res) => {
+  const { eventName, allowNewRegistrations } = req.body;
+  const eventFolder = path.join(assetsRoot, sanitizeFileName(eventName));
+  const initialPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
+  const registeredLogPath = path.join(
+    eventFolder,
+    `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`,
+  );
+
+  if (!fs.existsSync(initialPath))
+    return res.status(404).json({ error: "Initial Masterlist missing." });
+
+  try {
+    const folders = fs
+      .readdirSync(eventFolder)
+      .filter((f) => f.startsWith("session_"));
+    const nextNum =
+      folders.length > 0
+        ? Math.max(
+            ...folders.map((f) => parseInt(f.replace("session_", "")) || 0),
+          ) + 1
+        : 1;
+    const newSessionName = `session_${nextNum}`;
+
+    db.transaction(() => {
+      db.prepare("DELETE FROM guests").run();
+      db.prepare("DELETE FROM attendance_logs").run();
+
+      const insertGuest = db.prepare(
+        `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertLog = db.prepare(`
+        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      if (fs.existsSync(registeredLogPath)) {
+        const regWb = xlsx.readFile(registeredLogPath);
+
+        const masterRows = xlsx.utils.sheet_to_json(
+          regWb.Sheets["Master Overview"] || regWb.Sheets[regWb.SheetNames[0]],
+        );
+        for (const row of masterRows) {
+          const clientId = (row["CLIENTID"] || "").toString();
+          const history = row["Sessions Attended"] || "";
+          const attendedState =
+            !allowNewRegistrations && history !== "" ? 1 : 0;
+
+          insertGuest.run(
+            clientId,
+            (row["EMPLOYEE ID"] || "").toString(),
+            row["Name of Client"] || "Unknown",
+            row["Gender"] || "",
+            row["Cellphone Number"] || "",
+            row["Department/Remarks"] || "",
+            attendedState,
+            history,
+          );
+        }
+
+        const sessionSheets = regWb.SheetNames.filter((name) =>
+          name.startsWith("Session_"),
+        );
+        for (const sheetName of sessionSheets) {
+          const sNum = sheetName.replace("Session_", "");
+          const logRows = xlsx.utils.sheet_to_json(regWb.Sheets[sheetName]);
+          for (const row of logRows) {
+            insertLog.run(
+              (row["CLIENTID"] || "").toString(),
+              sNum,
+              row["Registration Time"],
+              row["Authorized Claim"] === "YES" ? 1 : 0,
+              row["Representative Name"] || "",
+              row["Captured Photo"]?.includes("/assets/")
+                ? row["Captured Photo"].split("/assets/")[1]
+                : null,
+              row["Signature"]?.includes("/assets/")
+                ? row["Signature"].split("/assets/")[1]
+                : null,
+              row["Workstation"] || "",
+            );
+          }
+        }
+      } else {
+        const fallbackWb = xlsx.readFile(initialPath);
+        const masterRows = xlsx.utils.sheet_to_json(
+          fallbackWb.Sheets[fallbackWb.SheetNames[0]],
+        );
+        for (const row of masterRows) {
+          insertGuest.run(
+            (row["CLIENTID"] || "").toString(),
+            (row["EMPLOYEE ID"] || "").toString(),
+            row["Name of Client"] || "Unknown",
+            row["Gender"] || "",
+            row["Cellphone Number"] || "",
+            row["Others/Remarks"] || "",
+            0,
+            "",
+          );
+        }
+      }
+
+      db.prepare(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+      ).run("currentSessionPath", newSessionName);
+      db.prepare("UPDATE settings SET value = ? WHERE key = 'eventName'").run(
+        eventName,
+      );
+      db.prepare(
+        "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
+      ).run();
+      db.prepare(
+        "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
+      ).run(new Date().toISOString());
+    })();
+
+    io.emit("status_change", { status: "active" });
+    res.json({ success: true, session: nextNum });
+  } catch (err) {
+    console.error("❌ Rerun Error:", err);
+    res
+      .status(500)
+      .json({ error: "Rerun failed. Check terminal for logic errors." });
+  }
+});
+
+// --- REGISTRATION ---
+
 app.post("/api/register", (req, res) => {
   const { clientId, isProxy, representativeName, photo, signature, stationId } =
     req.body;
@@ -698,12 +791,10 @@ app.post("/api/register", (req, res) => {
       .split(".")[0];
 
     db.transaction(() => {
-      // 1. Update Master List Status
       db.prepare(
         `UPDATE guests SET attended = 1, sessions_attended = ? WHERE clientId = ?`,
       ).run(newSessionHistory, clientId);
 
-      // 2. Insert into the specific Daily Audit Log
       db.prepare(
         `
         INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
@@ -724,8 +815,14 @@ app.post("/api/register", (req, res) => {
     const updatedUser = db
       .prepare("SELECT * FROM guests WHERE clientId = ?")
       .get(clientId);
+    const latestLog = db
+      .prepare(
+        "SELECT * FROM attendance_logs WHERE clientId = ? ORDER BY logId DESC LIMIT 1",
+      )
+      .get(clientId);
+
     if (updatedUser) {
-      io.emit("new_registration", updatedUser);
+      io.emit("new_registration", { ...updatedUser, ...latestLog });
       res.json({ success: true });
     } else {
       res.status(404).json({ error: "User not found" });
@@ -735,6 +832,8 @@ app.post("/api/register", (req, res) => {
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
+
+// --- EXPORT ---
 
 app.get("/api/admin/export/xlsx", (req, res) => {
   const eventName = getEventName() || "eventfie";
@@ -756,6 +855,7 @@ app.get("/api/admin/export/xlsx", (req, res) => {
 });
 
 // --- PDF CHART HELPERS ---
+
 const generateChartData = () => {
   const guests = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
 
@@ -763,7 +863,6 @@ const generateChartData = () => {
   const deptCounts = {};
   const claimCounts = { "Self Claim": 0, "Representative Claim": 0 };
 
-  // To map claim types for PDF, we need to join with attendance_logs for current session
   const currentSessionNum = (
     db
       .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
@@ -976,7 +1075,6 @@ app.post("/api/admin/generate-report", (req, res) => {
     pdf.setFont(undefined, "bold");
     pdf.text("Detailed Attendance Summary", 15, 15);
 
-    // PDF Table upgraded to show Session History instead of overwriting regTimes
     const tableData = guests.map((g) => [
       g.clientId,
       g.name || "N/A",
@@ -1035,6 +1133,8 @@ app.post("/api/admin/generate-report", (req, res) => {
   }
 });
 
+// --- STATS & HISTORY ---
+
 app.get("/api/admin/machine-history", (req, res) => {
   const startTime = db
     .prepare("SELECT value FROM settings WHERE key = 'last_start_time'")
@@ -1054,13 +1154,24 @@ app.get("/api/admin/stats", (req, res) => {
   const attendees = db
     .prepare("SELECT COUNT(*) as count FROM guests WHERE attended = 1")
     .get().count;
+
+  // Count proxies from attendance_logs for the *current active session* to match live metrics
+  const currentSessionNum = (
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1"
+  ).replace("session_", "");
   const proxies = db
     .prepare(
-      "SELECT COUNT(*) as count FROM attendance_logs WHERE isAuthorizedClaim = 1",
+      "SELECT COUNT(*) as count FROM attendance_logs WHERE isAuthorizedClaim = 1 AND sessionNum = ?",
     )
-    .get().count; // Upgraded to count from logs
+    .get(currentSessionNum).count;
 
-  const diff = Date.now() - serverStartTime;
+  const lastStart = db
+    .prepare("SELECT value FROM settings WHERE key = 'last_start_time'")
+    .get()?.value;
+  const startMs = lastStart ? new Date(lastStart).getTime() : serverStartTime;
+  const diff = Date.now() - startMs;
   const hours = Math.floor(diff / 3600000)
     .toString()
     .padStart(2, "0");
@@ -1081,6 +1192,8 @@ app.get("/api/admin/stats", (req, res) => {
   });
 });
 
+// --- SERVER START ---
+
 const PORT = 5000;
 server.listen(PORT, "0.0.0.0", () => {
   const nets = require("os").networkInterfaces();
@@ -1088,6 +1201,6 @@ server.listen(PORT, "0.0.0.0", () => {
     .flat()
     .find((i) => i.family === "IPv4" && !i.internal)?.address;
   console.log(
-    `\n🚀 EVENTFIE BACKEND ONLINE [RELATIONAL RECOVERY MODE]\nLocal: http://localhost:${PORT}\nNetwork: http://${address}:${PORT}\n`,
+    `\n🚀 KIESYS BACKEND ONLINE [ENTERPRISE RELATIONAL MODE]\nLocal: http://localhost:${PORT}\nNetwork: http://${address}:${PORT}\n`,
   );
 });

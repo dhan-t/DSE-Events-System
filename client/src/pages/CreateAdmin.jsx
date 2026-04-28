@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ShieldPlus, Eye, EyeOff } from "lucide-react";
+import { ShieldPlus, Eye, EyeOff, Loader2 } from "lucide-react";
 import { SERVER_URL } from "../config/server";
 
 const CreateAdmin = () => {
@@ -20,7 +20,7 @@ const CreateAdmin = () => {
         body: JSON.stringify({ username, password }),
       });
       if (res.ok) {
-        alert("Enclave Initialized.");
+        alert("Administrator account provisioned successfully.");
         navigate("/admin");
       } else {
         const err = await res.json();
@@ -34,40 +34,47 @@ const CreateAdmin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-bank-surface border border-bank-border rounded-[40px] p-10 shadow-2xl animate-in zoom-in-95 duration-500">
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-bank-accent/10 rounded-2xl flex items-center justify-center mx-auto mb-4 text-bank-accent">
+    <div
+      style={{ fontFamily: "'Roboto', sans-serif" }}
+      className="min-h-screen bg-ky-bg flex items-center justify-center p-6 text-ky-text"
+    >
+      <div className="w-full max-w-md bg-ky-surface border border-ky-border rounded-[32px] p-10 shadow-xl animate-in fade-in zoom-in-95 duration-500">
+        {/* HEADER SECTION */}
+        <div className="text-center mb-10">
+          <div className="w-16 h-16 bg-ky-button-primary/10 border border-ky-button-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-5 text-ky-button-primary shadow-sm">
             <ShieldPlus size={32} />
           </div>
-          <h1 className="text-2xl font-black text-bank-cream uppercase italic">
-            Initialize Admin
+          <h1 className="text-3xl font-black uppercase tracking-tight">
+            Provision Admin
           </h1>
-          <p className="text-bank-muted text-xs font-medium mt-1">
-            Set master access credentials
+          <p className="text-ky-muted text-xs font-bold uppercase tracking-widest mt-2">
+            System Access Configuration
           </p>
         </div>
 
+        {/* REGISTRATION FORM */}
         <form onSubmit={handleCreate} className="space-y-5">
           <input
             type="text"
             required
-            placeholder="Master Username"
-            className="w-full p-4 bg-bank-bg border border-bank-border rounded-2xl outline-none focus:border-bank-accent text-bank-cream font-bold transition-all"
+            placeholder="Administrator Username"
+            className="w-full p-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
             onChange={(e) => setUsername(e.target.value)}
           />
+
           <div className="relative">
             <input
               type={showPass ? "text" : "password"}
               required
-              placeholder="Master Password"
-              className="w-full p-4 bg-bank-bg border border-bank-border rounded-2xl outline-none focus:border-bank-accent transition-all pr-12"
+              placeholder="Administrator Password"
+              className="w-full p-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm pr-12"
               onChange={(e) => setPassword(e.target.value)}
             />
             <button
               type="button"
               onClick={() => setShowPass(!showPass)}
-              className="absolute right-4 top-4 text-bank-muted"
+              className="absolute right-4 top-4 text-ky-muted hover:text-ky-button-primary transition-colors"
+              title={showPass ? "Hide Password" : "Show Password"}
             >
               {showPass ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
@@ -75,13 +82,15 @@ const CreateAdmin = () => {
 
           <button
             disabled={!username || !password || loading}
-            className="w-full py-5 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-30"
+            className="w-full py-5 mt-2 bg-ky-button-primary text-white font-black uppercase tracking-widest text-sm rounded-xl hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-lg disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2"
           >
-            {loading ? "Syncing..." : "Finalize Enclave"}
+            {loading ? <Loader2 className="animate-spin" size={20} /> : null}
+            {loading ? "Provisioning..." : "Create Account"}
           </button>
         </form>
       </div>
     </div>
   );
 };
+
 export default CreateAdmin;

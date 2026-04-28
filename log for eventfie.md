@@ -454,5 +454,253 @@ dashboard 2: new dashboard. this displays the past events and is the next page a
 
 LOG APRIL 23, 2026
 
+the problem with the current implementation of rerun events is that it will utilize the exported xlsx file as the database. this is a problem because the exported list is the list of people who attended already. a better implementation should be when the admin uploads the initial master list to be used for the event, it will save a duplicate to the same file directory where the export will be put at. this makes it better because when we re-run, it will utilize the same list, then also open the exported list of already attended.
+
+
+
+help me modify my code to implement such feature.
+
+
+
+i have updated my code to implement rerunning of events. currently, everything is working except the continuation of databases. I can save photos, I can save directories, but the problem is that when I rerun an event, I cannot combine the two. currently, it separates the same rerun events per session. but because of it, I cannot see who registered in session 1. this is assuming that the event is a 2 day event where you only register once (maybe claiming of something).
+
+
+
+with that I want you to:
+
+* implement the fix for my problem (I want a toggle before rerunning the event that asks ("Can clients register again?") that when toggled, allows clears the slate and just treats it like a new event except its in the same folder with different session names. when not toggled, clients (people in the master database) cannot claim again if they have done so the first time
+* on the admin event-monitor page add a button that ends the event (not specifically ending permanently, just ending it. they can rerun anytime)
+* remove the need for secure password in admin account creation (I don't need uppercase, number, length checkers for this project)
+
+
+
+
+
+
+
+LOG APRIL 24, 2026
+
+most of the features expected are working but the main current problem right now is event continuation. the problem occurs when I rerun an old event.
+
+current suspects:
+
+the rerun use of people already registered + the raw masterlist
+
+* I think a better implementation would be to maybe add a new column in the registered list with "session N" with a binary value (i.e. Session 1 = 0, Session 2 = 1 {they attended session 2 only}
+* then using just one registered list all throughout but keeping the photos folder separation the same to ensure easy finding of photos if needed
+
+
+
+LOG PARIL 28, 2026
+
+since every feature has been checked and works now, we will now re envision the whole system
+
+
+
+starting with namingS:
+
+* move to corporate terms and remove words that are not really used in systems (i.e. enclave, war room, etc). use words that are considered professional.
+* eventfie will not be used anymore, instead Kiesys will be the name of the system from here on out.
+
+
+
+COLORS:
+
+
+
+color definition:
+
+light mode:
+
+background : #FAFFFA
+
+foreground : #F2F7F2
+
+accent     : #E8FFE8
+
+text       : #1B1D1B
+
+button 1   : #F2BF02
+
+button 2   : #5D9147
+
+
+
+dark mode:
+
+background : #1C1C1E
+
+foreground : #2C2C2E
+
+accent     : #E8FFE8
+
+text       : #FAFFFA
+
+button 1   : #F2BF02
+
+button 2   : #5D9147
+
+
+
+if you can add stylistic choices (i.e. gradients, shadows) you can, but keep it minimal (opacity wise)
+
+
+
+
+
+PROMPT:
+
+remove any unnecessary wording in the system (look mostly at the ui, comments, and labels of features. redo the color choice of the system based on the color definition and utilize tailwind modular styling (use global css).
+
+
+
+
+
+
+
+SINCE I HAVE FINISHED MAKING THE BACKEND, I WILL NOW BE FOCUSING ON THE UI/UX ASPECT OF THE APPLICATION. I WANT YOU TO LOOK AT THE CHANGES I WANT TO IMPLEMENT AND LOOK AT THE CURRENT  STATE OF MY BACKEND CODE (INDEX.JS) AND TELL ME IF THE THINGS THAT I WANT FOR MY FRONTEND UI/UX CAN BE EXTRACTED, IF NOT TELL ME WHAT MODIFICATIONS I WOULD NEED OR WHAT NEW FEATURES I WOULD NEED TO ADD TO MAKE SURE IT WORKS
+
+
+
+RECREATING THE PAGES:
+
+ADMINDASHBOARD: this is the landing page of logged in admins.
+
+what it should have:
+
+SIDEBAR:
+
+* 3 pages (Home, Settings, Lightmode/darkmode toggle that changes icons depending on which is active)
+* settings will have a table titled admin accounts, in the table it has 2 columns: Usernames and actions. actions will have an "Update password button" and "Remove" button. clicking each one will display a small window that allows admins to type the new password (twice and should match) or a 2 factor "Are you sure you want to remove \[NAME]?" before removing completely.
+
+MAIN PAGE OF ADMINDASHBOARD:
+
+it shall have a flex down direction with consistent gaps (20px is on my figma, but give me a better size that can scale well on smaller screen devices (13"-14")
+
+FIRST ROW: "System Hub" title
+
+SECOND ROW: small dashboard items. it should have an icon beside the name of the dashboard and it should be according to what message its trying to conceive. the items are as followed:
+
+* "Total Events Hosted" with the count of number of events in the folder page.
+* "All-Time Guests" just a count of how many users have been accommodated by the system (number of registers from the system)
+* "Average Turnout Rate" numberofregisters/total expected users. shows how many registers we typically get
+* Start new event button, quick start a new event
+
+THIRD ROW: previous events table.
+
+* it will show the previous events present in the folder where it is expected. Columns should be: Event name, Event date, Actions. Actions has a reactivate and a view report button. reactivate allows the admin to reactivate old events, but it will have a popup that confirms if admins want to reactivate. the screen already exists, but it just asks the admin if the reactivation of event means registered users can register again or not. view report just opens the event dashboards with the statistics of when the event ended.
+
+
+
+EVENT DASHBOARD PAGE:
+
+this is the dashboard of the event when it is active or inactive (as explained before). similarly designed as admin page but with specific parts to help events.
+
+SIDEBAR:
+
+* It will have a dashboard(home) button, settings page, and light mode toggle (similar to admin page.
+* settings page in this scenario will be empty for now, but it is a different page and shall be labeled as events settings.
+* Generate report button: this will generate the pdf report function we made.
+* Stop event/Start event: the same button but changes icons, colors, and name depending if its going on or stopped. it will just start or stop the event.
+* export attendance will export the current attendance.
+
+
+
+MAIN PAGE(DASHBOARD)
+
+flex down, first row is the event name + date (dynamic)
+
+second row: small dashboard items. it should have an icon beside the name of the dashboard and it should be according to what message its trying to conceive. the items are as followed:
+
+* "Current attendees" : live count of registers
+* "Completion rate" : percent till all users have been registered.
+* "Authorized claims" : number of proxy/authorized claims in the session"
+* "Event uptime" : how long the event has been running for.
+
+
+
+THIRD ROW
+
+this has a 2 column style with 70/30 ratio. 70 for live attendance feed (table) and 30 for the workstation view (table)
+
+
+
+LIVE ATTENDANCE FEED:
+
+* it will have the following columns: Name, Gender, Department, Authorized claims, biometrics (check and x marks depending if they did photo and sig, or just photo)
+* it shall be sortable in all columns.
+
+
+
+WORKSTATIONS:
+
+* logic will be modified, but it will not show duplicate entries. meaning if device is connected, it will just show connected. if it disconnects and reconnects, it will not show when it did it. it has 2 states. connected and disconnected.
+
+
+
+I want to start to incorporate the new designs. lets start with the admin pages. here is the description of the changes I want to make and the code I currently have:
+
+
+
+EVENT DASHBOARD PAGE:
+
+this is the dashboard of the event when it is active or inactive (as explained before). similarly designed as admin page but with specific parts to help events.
+
+SIDEBAR:
+
+* It will have a dashboard(home) button, settings page, and light mode toggle (similar to admin page.
+* settings page in this scenario will be empty for now, but it is a different page and shall be labeled as events settings.
+* Generate report button: this will generate the pdf report function we made.
+* Stop event/Start event: the same button but changes icons, colors, and name depending if its going on or stopped. it will just start or stop the event.
+* export attendance will export the current attendance.
+
+
+
+MAIN PAGE(DASHBOARD)
+
+flex down, first row is the event name + date (dynamic)
+
+second row: small dashboard items. it should have an icon beside the name of the dashboard and it should be according to what message its trying to conceive. the items are as followed:
+
+* "Current attendees" : live count of registers
+* "Completion rate" : percent till all users have been registered.
+* "Authorized claims" : number of proxy/authorized claims in the session"
+* "Event uptime" : how long the event has been running for.
+
+
+
+THIRD ROW
+
+this has a 2 column style with 70/30 ratio. 70 for live attendance feed (table) and 30 for the workstation view (table)
+
+
+
+LIVE ATTENDANCE FEED:
+
+* it will have the following columns: Name, Gender, Department, Authorized claims, biometrics (check and x marks depending if they did photo and sig, or just photo)
+* it shall be sortable in all columns.
+
+
+
+WORKSTATIONS:
+
+* logic will be modified, but it will not show duplicate entries. meaning if device is connected, it will just show connected. if it disconnects and reconnects, it will not show when it did it. it has 2 states. connected and disconnected.
+
+
+
+I WANT TO USE ROBOTO FONT ALL THROUGH OUT ASWELL. GIVE ME THE RAW CODE FOR EACH PAGE, THE COLORS ARE ALREADY IMPLEMENTED
+
+
+
+
+
+WE WILL NOW BE REMAKING THE FORMS. IT WILL NOW UTILIZE A PROGRESS BAR
+
+
+
+
+
+
+
 
 

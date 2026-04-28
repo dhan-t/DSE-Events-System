@@ -21,32 +21,27 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen selection:bg-bank-accent selection:text-bank-dark bg-bank-bg text-bank-cream">
+    <div className="min-h-screen selection:bg-ky-accent selection:text-ky-text bg-ky-bg text-ky-text">
       <BrowserRouter>
-        {/* Theme Toggle - Always visible */}
+        {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
-          className="fixed top-6 right-6 p-3 rounded-full bg-bank-surface border border-bank-border hover:border-bank-accent transition-all z-50"
+          className="fixed top-6 right-6 p-3 rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
         >
           {isLight ? <Moon size={20} /> : <Sun size={20} />}
         </button>
 
-        {/* Router */}
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/register" element={<Register />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-          {/* The Public Gate */}
-          <Route path="/" element={<Landing />} />
           <Route path="/machine" element={<Machine />} />
-          {/* Secret Admin Management */}
           <Route path="/createadmin" element={<CreateAdmin />} />
           <Route path="/resetpass" element={<ResetPass />} />
-          {/* Admin Flow */}
           <Route path="/admin" element={<AdminLogin />} />
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/event-monitor" element={<EventDashboard />} />
           <Route path="/admin/setup" element={<AdminSetup />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </div>

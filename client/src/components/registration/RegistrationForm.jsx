@@ -1,455 +1,895 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import Webcam from "react-webcam";
 import SignatureCanvas from "react-signature-canvas";
 import {
-  Camera,
-  PenTool,
-  Check,
-  Users,
+  Search,
   User,
-  UserCheck,
-  Briefcase,
+  Users,
   IdCard,
+  Briefcase,
+  UserCheck,
   X,
-  RefreshCw,
+  Check,
+  ChevronRight,
+  RotateCcw,
+  PenLine,
 } from "lucide-react";
-import M3Button from "../common/Button.jsx";
 
-const RegistrationForm = ({ user, eventSettings, onSubmit, onCancel }) => {
-  const [step, setStep] = useState("choice"); // 'choice' or 'form'
+// ─── Step Progress Bar ────────────────────────────────────────────────────────
+const STEPS = ["Claim", "Verify", "Photo", "Signature", "Done"];
+
+const StepBar = ({ current, total = 5 }) => {
+  return (
+    <div className="flex items-center justify-center gap-0 mt-8 select-none">
+      {Array.from({ length: total }).map((_, i) => {
+        const stepNum = i + 1;
+        const isDone = stepNum < current;
+        const isActive = stepNum === current;
+        const isLast = i === total - 1;
+
+        return (
+          <React.Fragment key={i}>
+            <div className="flex flex-col items-center gap-1.5">
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300"
+                style={{
+                  backgroundColor: isDone
+                    ? "var(--color-accent)"
+                    : isActive
+                      ? "#fff"
+                      : "transparent",
+                  border: isDone
+                    ? "2px solid var(--color-accent)"
+                    : isActive
+                      ? "2px solid #fff"
+                      : "2px solid rgba(255,255,255,0.25)",
+                }}
+              >
+                {isDone ? (
+                  <Check size={13} color="var(--color-bg)" strokeWidth={3} />
+                ) : (
+                  <span
+                    className="text-[10px] font-black"
+                    style={{
+                      color: isActive
+                        ? "var(--color-bg)"
+                        : "rgba(255,255,255,0.3)",
+                    }}
+                  >
+                    {stepNum}
+                  </span>
+                )}
+              </div>
+              <span
+                className="text-[9px] font-bold uppercase tracking-wider"
+                style={{
+                  color: isActive
+                    ? "#fff"
+                    : isDone
+                      ? "var(--color-accent)"
+                      : "rgba(255,255,255,0.3)",
+                }}
+              >
+                {STEPS[i]}
+              </span>
+            </div>
+            {!isLast && (
+              <div
+                className="h-[2px] w-8 mb-5 transition-all duration-500"
+                style={{
+                  backgroundColor: isDone
+                    ? "var(--color-accent)"
+                    : "rgba(255,255,255,0.15)",
+                }}
+              />
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+// ─── Bento Card wrapper ───────────────────────────────────────────────────────
+const BentoCard = ({ children, className = "", overflowVisible = false }) => (
+  <div
+    className={`w-full rounded-[32px] p-8 shadow-2xl animate-in zoom-in-95 duration-500 ${className} ${overflowVisible ? "overflow-visible" : "overflow-hidden"}`}
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      fontFamily: "'Roboto', sans-serif",
+    }}
+  >
+    {children}
+  </div>
+);
+
+// ─── Next Step Button ─────────────────────────────────────────────────────────
+const NextButton = ({
+  onClick,
+  label = "Next",
+  disabled = false,
+  loading = false,
+}) => (
+  <button
+    onClick={onClick}
+    disabled={disabled || loading}
+    className="w-full py-4 rounded-2xl font-bold text-sm uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed mt-6 shadow-lg"
+    style={{
+      backgroundColor: disabled ? "var(--color-border)" : "var(--color-accent)",
+      color: disabled ? "var(--color-muted)" : "var(--color-bg)",
+    }}
+  >
+    {loading ? "Processing..." : label}
+    {!loading && label !== "Complete" && <ChevronRight size={18} />}
+  </button>
+);
+
+// ─── STEP 0: Search ───────────────────────────────────────────────────────────
+const StepSearch = ({ onSelect, searchProvider }) => {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  useEffect(() => {
+    const fetchResults = async () => {
+      if (query.length > 1 && searchProvider) {
+        const data = await searchProvider(query);
+        setResults(data);
+        setActiveIndex(data.length > 0 ? 0 : -1);
+      } else {
+        setResults([]);
+        setActiveIndex(-1);
+      }
+    };
+    const timer = setTimeout(fetchResults, 300);
+    return () => clearTimeout(timer);
+  }, [query, searchProvider]);
+
+  const handleKeyDown = (e) => {
+    if (results.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev < results.length - 1 ? prev + 1 : prev));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev > 0 ? prev - 1 : prev));
+    } else if (e.key === "Enter" && activeIndex !== -1) {
+      e.preventDefault();
+      if (results[activeIndex].attended !== 1) {
+        onSelect(results[activeIndex]);
+      }
+    }
+  };
+
+  return (
+    <BentoCard className="text-center" overflowVisible={true}>
+      <div
+        className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm"
+        style={{
+          backgroundColor: "var(--color-bg)",
+          border: "1px solid var(--color-border)",
+        }}
+      >
+        <Search size={32} style={{ color: "var(--color-accent)" }} />
+      </div>
+      <h2
+        className="text-3xl font-black mb-2 uppercase tracking-tight"
+        style={{ color: "var(--color-text)" }}
+      >
+        Who's checking in?
+      </h2>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-8"
+        style={{ color: "var(--color-muted)" }}
+      >
+        Search for your name or ID to begin
+      </p>
+
+      <div className="relative w-full text-left z-50">
+        <div
+          className="flex items-center gap-3 px-5 py-4 rounded-2xl transition-all shadow-inner focus-within:ring-2 focus-within:ring-offset-0"
+          style={{
+            backgroundColor: "var(--color-bg)",
+            border: "1.5px solid var(--color-border)",
+          }}
+        >
+          <Search
+            size={20}
+            style={{ color: "var(--color-muted)", flexShrink: 0 }}
+          />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="TYPE HERE..."
+            autoFocus
+            className="bg-transparent outline-none w-full text-sm font-bold uppercase placeholder:opacity-50"
+            style={{
+              color: "var(--color-text)",
+              fontFamily: "'Roboto', sans-serif",
+            }}
+          />
+        </div>
+
+        {results.length > 0 && (
+          <div
+            className="absolute top-full left-0 right-0 mt-2 rounded-[24px] overflow-hidden shadow-2xl z-50 animate-in slide-in-from-top-2"
+            style={{
+              backgroundColor: "var(--color-surface)",
+              border: "1px solid var(--color-border)",
+            }}
+          >
+            {results.map((user, index) => {
+              const isClaimed = user.attended === 1;
+              const isActive = index === activeIndex;
+
+              return (
+                <button
+                  key={user.clientId || index}
+                  onClick={() => !isClaimed && onSelect(user)}
+                  onMouseEnter={() => !isClaimed && setActiveIndex(index)}
+                  disabled={isClaimed}
+                  className="w-full p-5 text-left flex justify-between items-center transition-colors border-b last:border-none"
+                  style={{
+                    backgroundColor: isClaimed
+                      ? "rgba(0,0,0,0.2)"
+                      : isActive
+                        ? "var(--color-accent)"
+                        : "transparent",
+                    borderColor: "var(--color-border)",
+                    cursor: isClaimed ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <div>
+                    <p
+                      className={`text-sm font-black uppercase ${isClaimed ? "line-through opacity-50" : ""}`}
+                      style={{
+                        color:
+                          isActive && !isClaimed
+                            ? "var(--color-bg)"
+                            : "var(--color-text)",
+                      }}
+                    >
+                      {user.name}
+                    </p>
+                    <p
+                      className="text-[10px] font-bold uppercase tracking-widest mt-1"
+                      style={{
+                        color:
+                          isActive && !isClaimed
+                            ? "rgba(0,0,0,0.6)"
+                            : "var(--color-muted)",
+                      }}
+                    >
+                      {user.dept} • {user.id || "N/A"}
+                    </p>
+                  </div>
+                  {isClaimed ? (
+                    <span
+                      className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded border"
+                      style={{
+                        color: "#ef4444",
+                        backgroundColor: "rgba(239, 68, 68, 0.1)",
+                        borderColor: "rgba(239, 68, 68, 0.2)",
+                      }}
+                    >
+                      Claimed
+                    </span>
+                  ) : isActive ? (
+                    <span
+                      className="text-[9px] font-black uppercase tracking-widest"
+                      style={{ color: "rgba(0,0,0,0.6)" }}
+                    >
+                      ↵ Select
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </BentoCard>
+  );
+};
+
+// ─── STEP 1: Claim Type ───────────────────────────────────────────────────────
+const StepClaim = ({ user, onChoice }) => {
+  const [selected, setSelected] = useState(null);
+
+  return (
+    <BentoCard>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-1"
+        style={{ color: "var(--color-accent)" }}
+      >
+        Step 1
+      </p>
+      <h2
+        className="text-xl font-bold mb-1 uppercase tracking-tight"
+        style={{ color: "var(--color-text)" }}
+      >
+        Claim type
+      </h2>
+      <p
+        className="text-sm mb-6 font-medium"
+        style={{ color: "var(--color-muted)" }}
+      >
+        Who is checking in for{" "}
+        <span className="font-bold" style={{ color: "var(--color-text)" }}>
+          {user?.name?.split(" ")[0]}
+        </span>
+        ?
+      </p>
+
+      <div className="flex flex-col gap-3 mb-2">
+        {[
+          {
+            val: false,
+            icon: User,
+            label: "I'm checking myself in",
+            sub: "Self claim",
+          },
+          {
+            val: true,
+            icon: Users,
+            label: "I'm checking in for someone else",
+            sub: "Authorized representative",
+          },
+        ].map(({ val, icon: Icon, label, sub }) => (
+          <button
+            key={String(val)}
+            onClick={() => setSelected(val)}
+            className="flex items-center gap-4 p-4 rounded-2xl text-left transition-all active:scale-[0.98]"
+            style={{
+              backgroundColor:
+                selected === val ? "var(--color-accent)" : "var(--color-bg)",
+              border: `1.5px solid ${selected === val ? "var(--color-accent)" : "var(--color-border)"}`,
+              color: selected === val ? "var(--color-bg)" : "var(--color-text)",
+            }}
+          >
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor:
+                  selected === val
+                    ? "rgba(0,0,0,0.15)"
+                    : "var(--color-surface)",
+              }}
+            >
+              <Icon
+                size={20}
+                style={{
+                  color:
+                    selected === val
+                      ? "var(--color-bg)"
+                      : "var(--color-accent)",
+                }}
+              />
+            </div>
+            <div>
+              <p className="text-sm font-bold uppercase">{label}</p>
+              <p
+                className="text-[10px] font-bold uppercase tracking-widest mt-0.5"
+                style={{
+                  color:
+                    selected === val ? "rgba(0,0,0,0.5)" : "var(--color-muted)",
+                }}
+              >
+                {sub}
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+      <NextButton
+        label="Next"
+        disabled={selected === null}
+        onClick={() => onChoice(selected)}
+      />
+      <StepBar current={1} />
+    </BentoCard>
+  );
+};
+
+// ─── STEP 2: Verify Attendee ──────────────────────────────────────────────────
+const StepVerify = ({ user, isProxy, repName, setRepName, onNext }) => {
+  const canProceed = !isProxy || repName.trim().length > 0;
+
+  return (
+    <BentoCard>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-1"
+        style={{ color: "var(--color-accent)" }}
+      >
+        Step 2
+      </p>
+      <h2
+        className="text-xl font-bold mb-6 uppercase tracking-tight"
+        style={{ color: "var(--color-text)" }}
+      >
+        Verify Identity
+      </h2>
+
+      <div className="flex flex-col gap-3">
+        {/* Read Only Data */}
+        <div
+          className="flex items-center gap-3 px-4 py-3 rounded-2xl"
+          style={{ backgroundColor: "var(--color-bg)", opacity: 0.6 }}
+        >
+          <User
+            size={18}
+            style={{ color: "var(--color-muted)", flexShrink: 0 }}
+          />
+          <span
+            className="w-full text-sm font-bold uppercase tracking-wider"
+            style={{ color: "var(--color-text)" }}
+          >
+            {user?.name || ""}
+          </span>
+        </div>
+
+        <div className="flex gap-3">
+          <div
+            className="flex flex-1 items-center gap-3 px-4 py-3 rounded-2xl"
+            style={{ backgroundColor: "var(--color-bg)", opacity: 0.6 }}
+          >
+            <IdCard
+              size={18}
+              style={{ color: "var(--color-muted)", flexShrink: 0 }}
+            />
+            <span
+              className="w-full text-xs font-bold uppercase tracking-widest"
+              style={{ color: "var(--color-text)" }}
+            >
+              {user?.id || "—"}
+            </span>
+          </div>
+          <div
+            className="flex flex-1 items-center gap-3 px-4 py-3 rounded-2xl"
+            style={{ backgroundColor: "var(--color-bg)", opacity: 0.6 }}
+          >
+            <Briefcase
+              size={18}
+              style={{ color: "var(--color-muted)", flexShrink: 0 }}
+            />
+            <span
+              className="w-full text-xs font-bold uppercase tracking-widest truncate"
+              style={{ color: "var(--color-text)" }}
+            >
+              {user?.dept || "—"}
+            </span>
+          </div>
+        </div>
+
+        {/* Proxy Input */}
+        {isProxy && (
+          <div className="mt-4 animate-in slide-in-from-top-2 duration-300">
+            <label
+              className="text-[10px] font-black uppercase tracking-widest mb-2 flex items-center gap-2"
+              style={{ color: "var(--color-accent)" }}
+            >
+              <span
+                className="w-2 h-2 rounded-full animate-pulse"
+                style={{ backgroundColor: "var(--color-accent)" }}
+              />
+              Your Name (Representative)
+            </label>
+            <div
+              className="flex items-center gap-3 px-4 py-4 rounded-2xl transition-all shadow-inner focus-within:ring-1"
+              style={{
+                backgroundColor: "var(--color-bg)",
+                border: "1.5px solid var(--color-accent)",
+              }}
+            >
+              <UserCheck
+                size={18}
+                style={{ color: "var(--color-accent)", flexShrink: 0 }}
+              />
+              <input
+                type="text"
+                value={repName}
+                onChange={(e) => setRepName(e.target.value)}
+                placeholder="TYPE YOUR FULL NAME..."
+                autoFocus
+                className="bg-transparent outline-none w-full text-sm font-bold uppercase placeholder:opacity-50"
+                style={{
+                  color: "var(--color-text)",
+                  fontFamily: "'Roboto', sans-serif",
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+      <NextButton label="Next" disabled={!canProceed} onClick={onNext} />
+      <StepBar current={2} />
+    </BentoCard>
+  );
+};
+
+// ─── STEP 3: Photo ────────────────────────────────────────────────────────────
+const StepPhoto = ({ photo, setPhoto, onNext }) => {
+  const webcamRef = useRef(null);
+  const [previewing, setPreviewing] = useState(!!photo);
+
+  const capture = useCallback(() => {
+    const img = webcamRef.current?.getScreenshot();
+    if (img) {
+      setPhoto(img);
+      setPreviewing(true);
+    }
+  }, [setPhoto]);
+
+  const retake = () => {
+    setPhoto(null);
+    setPreviewing(false);
+  };
+
+  return (
+    <BentoCard>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-1"
+        style={{ color: "var(--color-accent)" }}
+      >
+        Step 3
+      </p>
+      <h2
+        className="text-xl font-bold mb-6 uppercase tracking-tight"
+        style={{ color: "var(--color-text)" }}
+      >
+        Photo Capture
+      </h2>
+
+      <div
+        className="relative rounded-2xl overflow-hidden mb-6 bg-black"
+        style={{
+          aspectRatio: "4/3",
+          border: "1.5px solid var(--color-border)",
+        }}
+      >
+        {!previewing ? (
+          <>
+            <Webcam
+              audio={false}
+              ref={webcamRef}
+              screenshotFormat="image/jpeg"
+              mirrored={true}
+              videoConstraints={{ facingMode: "user" }}
+              className="w-full h-full object-cover animate-in fade-in duration-1000"
+            />
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <svg
+                viewBox="0 0 100 130"
+                className="w-1/3 h-auto opacity-40"
+                fill="none"
+              >
+                <ellipse
+                  cx="50"
+                  cy="48"
+                  rx="28"
+                  ry="38"
+                  stroke="white"
+                  strokeWidth="2"
+                  strokeDasharray="5 5"
+                />
+                <path
+                  d="M 8 130 C 8 100, 92 100, 92 130"
+                  stroke="white"
+                  strokeWidth="2"
+                  strokeDasharray="5 5"
+                />
+              </svg>
+              <p className="text-white text-[10px] font-bold uppercase tracking-widest mt-4 bg-black/40 px-3 py-1.5 rounded-full backdrop-blur-sm">
+                Center face in guide
+              </p>
+            </div>
+          </>
+        ) : (
+          <img
+            src={photo}
+            alt="Captured"
+            className="w-full h-full object-cover animate-in zoom-in-95 duration-200"
+          />
+        )}
+      </div>
+
+      <div className="flex justify-center mb-2">
+        {!previewing ? (
+          <button
+            onClick={capture}
+            className="w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-95 shadow-lg bg-white"
+            style={{ border: "4px solid var(--color-border)" }}
+          >
+            <div
+              className="w-12 h-12 rounded-full bg-white"
+              style={{ border: "2px solid rgba(0,0,0,0.1)" }}
+            />
+          </button>
+        ) : (
+          <button
+            onClick={retake}
+            className="w-16 h-16 rounded-full flex items-center justify-center transition-all active:scale-95 shadow-lg"
+            style={{ backgroundColor: "#ef4444" }}
+          >
+            <RotateCcw size={24} color="#fff" strokeWidth={3} />
+          </button>
+        )}
+      </div>
+
+      <NextButton label="Next" disabled={!photo} onClick={onNext} />
+      <StepBar current={3} />
+    </BentoCard>
+  );
+};
+
+// ─── STEP 4: Signature ────────────────────────────────────────────────────────
+const StepSignature = ({ signature, setSignature, onNext, submitting }) => {
+  const sigPad = useRef(null);
+
+  const handleSave = () => {
+    if (!sigPad.current || sigPad.current.isEmpty()) {
+      setSignature(null);
+      onNext();
+      return;
+    }
+    const dataUrl = sigPad.current.getCanvas().toDataURL("image/png");
+    setSignature(dataUrl);
+    onNext();
+  };
+
+  const handleClear = () => {
+    sigPad.current?.clear();
+    setSignature(null);
+  };
+
+  return (
+    <BentoCard>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-1"
+        style={{ color: "var(--color-accent)" }}
+      >
+        Step 4
+      </p>
+      <h2
+        className="text-xl font-bold mb-1 uppercase tracking-tight"
+        style={{ color: "var(--color-text)" }}
+      >
+        (Optional) Signature
+      </h2>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-5 opacity-60"
+        style={{ color: "var(--color-text)" }}
+      >
+        Sign below or skip this step.
+      </p>
+
+      <div
+        className="relative rounded-2xl overflow-hidden mb-4"
+        style={{
+          border: "1.5px dashed var(--color-border)",
+          backgroundColor: "#fff",
+          cursor: "crosshair",
+        }}
+      >
+        <div
+          className="absolute inset-x-6 pointer-events-none"
+          style={{ bottom: "28%", borderBottom: "1px dashed rgba(0,0,0,0.15)" }}
+        />
+        <div className="absolute left-6 bottom-[28%] translate-y-full pt-1 pointer-events-none">
+          <PenLine size={13} style={{ color: "rgba(0,0,0,0.2)" }} />
+        </div>
+        <SignatureCanvas
+          ref={sigPad}
+          penColor="#1a1a1a"
+          backgroundColor="rgba(255,255,255,1)"
+          canvasProps={{
+            width: 600,
+            height: 200,
+            style: { width: "100%", display: "block" },
+          }}
+        />
+      </div>
+
+      <button
+        onClick={handleClear}
+        className="text-[10px] font-bold uppercase tracking-widest transition-colors mb-1 hover:opacity-70"
+        style={{ color: "var(--color-muted)" }}
+      >
+        Clear Pad
+      </button>
+
+      <NextButton
+        label="Complete Registration"
+        onClick={handleSave}
+        loading={submitting}
+      />
+      <StepBar current={4} />
+    </BentoCard>
+  );
+};
+
+// ─── STEP 5: Done ─────────────────────────────────────────────────────────────
+const StepDone = ({ onReset }) => {
+  const [countdown, setCountdown] = useState(6);
+
+  useEffect(() => {
+    if (countdown <= 0) {
+      onReset();
+      return;
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [countdown, onReset]);
+
+  return (
+    <BentoCard className="text-center">
+      <div
+        className="w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6 animate-in zoom-in-50 duration-500 shadow-inner"
+        style={{
+          backgroundColor: "#22c55e",
+          border: "4px solid rgba(34, 197, 94, 0.2)",
+        }}
+      >
+        <Check size={48} color="#fff" strokeWidth={4} />
+      </div>
+
+      <h2
+        className="text-3xl font-black uppercase tracking-tight mb-2"
+        style={{ color: "var(--color-text)" }}
+      >
+        You're all set!
+      </h2>
+      <p
+        className="text-xs font-bold uppercase tracking-widest mb-10"
+        style={{ color: "var(--color-muted)" }}
+      >
+        Your registration is complete. <br /> You may now proceed.
+      </p>
+
+      <button
+        onClick={onReset}
+        className="w-full py-5 rounded-[24px] font-black text-sm uppercase tracking-widest transition-all active:scale-[0.98] shadow-lg"
+        style={{ backgroundColor: "#22c55e", color: "#fff" }}
+      >
+        Finish ({countdown}s)
+      </button>
+
+      <div className="flex items-center justify-center gap-0 mt-8 select-none">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <React.Fragment key={i}>
+            <div className="flex flex-col items-center gap-1.5">
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: "#22c55e",
+                  border: "2px solid #22c55e",
+                }}
+              >
+                <Check size={13} color="#fff" strokeWidth={3} />
+              </div>
+              <span
+                className="text-[9px] font-bold uppercase tracking-wider"
+                style={{ color: "#22c55e" }}
+              >
+                {STEPS[i]}
+              </span>
+            </div>
+            {i < 4 && (
+              <div
+                className="h-[2px] w-8 mb-5"
+                style={{ backgroundColor: "#22c55e" }}
+              />
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    </BentoCard>
+  );
+};
+
+// ─── Root RegistrationForm ────────────────────────────────────────────────────
+const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
+  const [step, setStep] = useState(0); // 0 = Search
+  const [user, setUser] = useState(null);
+
+  // Registration Payload State
   const [isProxy, setIsProxy] = useState(false);
   const [repName, setRepName] = useState("");
   const [photo, setPhoto] = useState(null);
   const [signature, setSignature] = useState(null);
-  const [activeModal, setActiveModal] = useState(null);
 
-  const handleComplete = () => {
-    if (!photo) {
-      alert("Please capture a photo before completing.");
-      return;
-    }
-    if (isProxy && !repName.trim()) {
-      alert("Please enter the name of the Authorized Representative.");
-      return;
-    }
+  const [submitting, setSubmitting] = useState(false);
 
+  const handleUserSelect = (selected) => {
+    setUser(selected);
+    setStep(1); // Move to Claim Type
+  };
+
+  const handleClaimChoice = (proxy) => {
+    setIsProxy(proxy);
+    setStep(2);
+  };
+
+  const handleSubmit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
     const payload = {
       ...user,
       isProxy,
       representativeName: isProxy ? repName : "",
       photo,
       signature,
-      stationId: window.localStorage.getItem("stationId") || "Terminal-1",
     };
-
-    console.log("🚀 Submitting Registration:", payload);
-    onSubmit(payload);
-  };
-
-  // --- 1. CHOICE SCREEN (Global CSS) ---
-  if (step === "choice") {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-        <div className="w-full max-w-lg bg-bank-surface border border-bank-border rounded-[24px] p-8 shadow-2xl">
-          <h2 className="text-2xl font-bold text-bank-cream mb-2 text-center">
-            Claim Type
-          </h2>
-          <p className="text-bank-muted text-sm text-center mb-8">
-            Please select how this registration is being claimed.
-          </p>
-
-          <div className="flex flex-col gap-4 mb-8">
-            <button
-              onClick={() => {
-                setIsProxy(false);
-                setStep("form");
-              }}
-              className="flex items-center gap-4 p-5 rounded-2xl bg-bank-bg border-2 border-transparent hover:border-bank-accent transition-all text-left group"
-            >
-              <div className="p-3 bg-bank-surface rounded-full shadow-sm text-bank-muted group-hover:text-bank-accent transition-colors">
-                <User size={24} />
-              </div>
-              <div>
-                <h3 className="font-bold text-bank-cream group-hover:text-bank-accent transition-colors">
-                  I am the Client
-                </h3>
-                <p className="text-xs text-bank-muted font-medium mt-1">
-                  Claiming for myself
-                </p>
-              </div>
-            </button>
-            <button
-              onClick={() => {
-                setIsProxy(true);
-                setStep("form");
-              }}
-              className="flex items-center gap-4 p-5 rounded-2xl bg-bank-bg border-2 border-transparent hover:border-bank-accent transition-all text-left group"
-            >
-              <div className="p-3 bg-bank-surface rounded-full shadow-sm text-bank-muted group-hover:text-bank-accent transition-colors">
-                <Users size={24} />
-              </div>
-              <div>
-                <h3 className="font-bold text-bank-cream group-hover:text-bank-accent transition-colors">
-                  I am a Representative
-                </h3>
-                <p className="text-xs text-bank-muted font-medium mt-1">
-                  Claiming on behalf of the client
-                </p>
-              </div>
-            </button>
-          </div>
-          <button
-            onClick={onCancel}
-            className="w-full py-3 text-red-500 font-bold hover:bg-red-500/10 rounded-xl transition-colors"
-          >
-            Cancel Registration
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // --- 2. MAIN FORM (Mockup Layout with Global CSS) ---
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-3xl bg-bank-surface border border-bank-border rounded-[24px] p-8 shadow-2xl flex flex-col animate-in zoom-in-95 duration-300">
-        {/* HEADER */}
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-bank-cream tracking-tight">
-            {eventSettings?.eventName || "General Assembly"}
-          </h2>
-          <p className="text-sm text-bank-muted mt-1 font-medium">
-            Attendance form <span className="mx-2 opacity-50">|</span>{" "}
-            {eventSettings?.eventDate || "April 15, 2026"}
-          </p>
-        </div>
-
-        {/* TOP ROW: Photo & Data */}
-        <div className="flex flex-col md:flex-row gap-4 mb-4">
-          {/* PHOTO BOX */}
-          <div
-            onClick={() => !photo && setActiveModal("camera")}
-            className={`w-full md:w-[220px] h-[220px] rounded-2xl flex items-center justify-center relative overflow-hidden transition-all flex-shrink-0 border-2
-              ${photo ? "bg-black border-bank-border" : "bg-bank-bg cursor-pointer border-transparent hover:border-bank-accent"}`}
-          >
-            {photo ? (
-              <div className="w-full h-full relative group">
-                <img
-                  src={photo}
-                  alt="Verification"
-                  className="w-full h-full object-cover"
-                />
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPhoto(null);
-                  }}
-                  className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white font-bold"
-                >
-                  <RefreshCw size={24} className="mb-2" />
-                  Retake Photo
-                </button>
-              </div>
-            ) : (
-              <span className="text-sm text-bank-muted font-medium">
-                image here
-              </span>
-            )}
-          </div>
-
-          {/* INPUT FIELDS */}
-          <div className="flex-1 flex flex-col gap-3 justify-start">
-            <MockupInput
-              icon={User}
-              value={user.name || "CLIENT NAME"}
-              disabled
-            />
-
-            {/* Conditional Representative Field */}
-            {isProxy && (
-              <div className="animate-in slide-in-from-top-2">
-                <MockupInput
-                  icon={UserCheck}
-                  value={repName}
-                  onChange={(e) => setRepName(e.target.value)}
-                  placeholder="REPRESENTATIVE NAME"
-                  autoFocus
-                  highlight
-                />
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-3">
-              <MockupInput icon={IdCard} value={user.id || "EMP-ID"} disabled />
-              <MockupInput
-                icon={Briefcase}
-                value={user.dept || "DEPARTMENT"}
-                disabled
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* SIGNATURE BOX */}
-        <div
-          onClick={() => !signature && setActiveModal("signature")}
-          className={`w-full h-[120px] rounded-2xl p-4 flex items-start gap-3 relative transition-all border-2
-            ${signature ? "bg-bank-surface border-bank-border" : "bg-bank-bg cursor-pointer border-transparent hover:border-bank-accent"}`}
-        >
-          <PenTool size={16} className="text-bank-muted mt-1 flex-shrink-0" />
-          {signature ? (
-            <div className="flex-1 h-full relative group">
-              <img
-                src={signature}
-                className="h-full w-full object-contain"
-                alt="Signature"
-              />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSignature(null);
-                }}
-                className="absolute top-0 right-0 text-xs font-bold text-white bg-red-500 px-3 py-1 rounded-full shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                Clear
-              </button>
-            </div>
-          ) : (
-            <span className="text-sm text-bank-muted font-medium mt-0.5">
-              Sign here
-            </span>
-          )}
-        </div>
-
-        {/* ACTION BUTTONS */}
-        <div className="mt-6 flex flex-col gap-3">
-          <button
-            onClick={handleComplete}
-            className="w-full py-3.5 bg-bank-accent hover:opacity-90 text-bank-bg font-semibold rounded-[12px] flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-          >
-            <Check size={18} strokeWidth={3} />
-            Complete registration
-          </button>
-          <button
-            onClick={onCancel}
-            className="w-full py-3.5 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-[12px] transition-all active:scale-[0.98]"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-
-      {/* MODALS */}
-      {activeModal === "camera" && (
-        <CameraModal
-          onSave={(img) => {
-            setPhoto(img);
-            setActiveModal(null);
-          }}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-      {activeModal === "signature" && (
-        <SignatureModal
-          onSave={(sig) => {
-            setSignature(sig);
-            setActiveModal(null);
-          }}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-    </div>
-  );
-};
-
-// --- CUSTOM INPUT (Global CSS Mapped) ---
-const MockupInput = ({
-  icon: Icon,
-  value,
-  placeholder,
-  disabled,
-  onChange,
-  autoFocus,
-  highlight,
-}) => (
-  <div
-    className={`flex items-center gap-3 bg-bank-bg p-4 rounded-[12px] w-full border-2 transition-colors 
-    ${!disabled ? "focus-within:border-bank-accent shadow-sm" : "border-transparent opacity-80"}
-    ${highlight ? "border-bank-accent/50" : "border-transparent"}`}
-  >
-    {Icon && (
-      <Icon
-        size={18}
-        className={`flex-shrink-0 ${highlight ? "text-bank-accent" : "text-bank-muted"}`}
-      />
-    )}
-    <input
-      type="text"
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-      placeholder={placeholder}
-      autoFocus={autoFocus}
-      className="bg-transparent outline-none w-full text-bank-cream font-medium placeholder:text-bank-muted placeholder:font-medium placeholder:uppercase text-sm"
-    />
-  </div>
-);
-
-// --- MODALS (Updated to use Global Variables) ---
-
-const CameraModal = ({ onSave, onClose }) => {
-  const webcamRef = useRef(null);
-  const [preview, setPreview] = useState(null);
-  const [countdown, setCountdown] = useState(3);
-  const [isCounting, setIsCounting] = useState(true);
-
-  useEffect(() => {
-    let timer;
-    if (isCounting && countdown > 0) {
-      timer = setTimeout(() => setCountdown(countdown - 1), 1000);
-    } else if (countdown === 0 && isCounting) {
-      const imageSrc = webcamRef.current.getScreenshot();
-      if (imageSrc) {
-        setPreview(imageSrc);
-        setIsCounting(false);
-      }
-    }
-    return () => clearTimeout(timer);
-  }, [countdown, isCounting]);
-
-  return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[60] p-6">
-      <div className="bg-bank-surface border border-bank-border rounded-[24px] p-6 w-full max-w-md shadow-2xl text-center">
-        <h3 className="text-bank-cream font-bold uppercase tracking-widest text-xs mb-4">
-          Camera Capture
-        </h3>
-        <div className="relative aspect-square rounded-2xl overflow-hidden bg-black mb-6">
-          {!preview ? (
-            <>
-              <Webcam
-                ref={webcamRef}
-                screenshotFormat="image/jpeg"
-                className="w-full h-full object-cover"
-              />
-              {isCounting && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                  <span className="text-8xl font-black text-white drop-shadow-2xl animate-ping">
-                    {countdown}
-                  </span>
-                </div>
-              )}
-            </>
-          ) : (
-            <img
-              src={preview}
-              className="w-full h-full object-cover animate-in fade-in"
-              alt="Preview"
-            />
-          )}
-        </div>
-        <div className="flex flex-col gap-3">
-          {!preview ? (
-            <button
-              onClick={() => setIsCounting(false)}
-              className="w-full py-3 bg-bank-bg text-bank-cream font-bold rounded-xl border border-bank-border hover:border-bank-muted transition-colors"
-            >
-              Pause Countdown
-            </button>
-          ) : (
-            <>
-              <button
-                onClick={() => onSave(preview)}
-                className="w-full py-3 bg-bank-accent text-bank-bg font-bold rounded-xl hover:opacity-90 transition-opacity"
-              >
-                Save Photo
-              </button>
-              <button
-                onClick={() => {
-                  setPreview(null);
-                  setCountdown(3);
-                  setIsCounting(true);
-                }}
-                className="w-full py-3 bg-bank-bg text-bank-cream font-bold rounded-xl border border-bank-border hover:border-bank-muted transition-colors"
-              >
-                Retake
-              </button>
-            </>
-          )}
-          <button
-            onClick={onClose}
-            className="mt-2 text-bank-muted font-bold text-sm hover:text-bank-cream transition-colors"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const SignatureModal = ({ onSave, onClose }) => {
-  const sigPad = useRef(null);
-
-  const handleFinish = () => {
-    if (!sigPad.current) return;
-    if (sigPad.current.isEmpty()) {
-      alert("Please sign before confirming.");
-      return;
-    }
     try {
-      const canvas = sigPad.current.getCanvas();
-      const dataUrl = canvas.toDataURL("image/png");
-      onSave(dataUrl);
+      await onSubmit(payload);
+      setStep(5); // Move to Success Screen ONLY if API succeeds
     } catch (err) {
-      console.error("❌ Signature capture failed:", err);
-      alert("Could not process signature. Error: " + err.message);
+      console.error("Submission failed", err);
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const handleReset = () => {
+    setStep(0);
+    setUser(null);
+    setIsProxy(false);
+    setRepName("");
+    setPhoto(null);
+    setSignature(null);
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[60] p-6">
-      <div className="bg-bank-surface border border-bank-border rounded-[24px] p-6 w-full max-w-2xl shadow-2xl text-center">
-        <h3 className="text-bank-cream font-bold uppercase tracking-widest text-xs mb-2">
-          Digital Signature
-        </h3>
-        <p className="text-bank-muted text-[10px] font-bold uppercase tracking-widest mb-6 italic">
-          Sign using your mouse or trackpad
-        </p>
+    <div
+      className="w-full max-w-md mx-auto"
+      style={{ fontFamily: "'Roboto', sans-serif" }}
+    >
+      {step === 0 && (
+        <StepSearch
+          onSelect={handleUserSelect}
+          searchProvider={searchProvider}
+        />
+      )}
+      {step === 1 && <StepClaim user={user} onChoice={handleClaimChoice} />}
+      {step === 2 && (
+        <StepVerify
+          user={user}
+          isProxy={isProxy}
+          repName={repName}
+          setRepName={setRepName}
+          onNext={() => setStep(3)}
+        />
+      )}
+      {step === 3 && (
+        <StepPhoto
+          photo={photo}
+          setPhoto={setPhoto}
+          onNext={() => setStep(4)}
+        />
+      )}
+      {step === 4 && (
+        <StepSignature
+          signature={signature}
+          setSignature={setSignature}
+          onNext={handleSubmit}
+          submitting={submitting}
+        />
+      )}
+      {step === 5 && <StepDone onReset={handleReset} />}
 
-        <div className="bg-white rounded-2xl mb-6 border-4 border-bank-border overflow-hidden flex justify-center">
-          <SignatureCanvas
-            ref={sigPad}
-            penColor="#1C1C1E"
-            backgroundColor="rgba(255,255,255,0)"
-            canvasProps={{
-              width: 500,
-              height: 250,
-              className: "cursor-crosshair",
-            }}
-          />
-        </div>
-
-        <div className="flex gap-4">
-          <button
-            onClick={() => sigPad.current?.clear()}
-            className="flex-1 py-3 bg-bank-bg border border-bank-border text-bank-cream hover:border-bank-muted transition-colors font-bold rounded-xl"
-          >
-            Clear Pad
-          </button>
-          <button
-            onClick={handleFinish}
-            className="flex-1 py-3 bg-bank-accent hover:opacity-90 transition-opacity text-bank-bg font-bold rounded-xl"
-          >
-            Confirm Signature
-          </button>
-        </div>
+      {/* Cancel button — only shows when deep in a flow (Steps 1-4) */}
+      {step > 0 && step < 5 && (
         <button
-          onClick={onClose}
-          className="mt-4 text-bank-muted font-bold text-sm hover:text-bank-cream transition-colors"
+          onClick={handleReset}
+          className="w-full mt-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] transition-colors rounded-2xl hover:opacity-70"
+          style={{ color: "var(--color-muted)" }}
         >
-          Go Back
+          Cancel & Return to Search
         </button>
-      </div>
+      )}
     </div>
   );
 };

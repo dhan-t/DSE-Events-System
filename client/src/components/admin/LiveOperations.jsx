@@ -1,0 +1,287 @@
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import io from "socket.io-client";
+import {
+  Users,
+  Activity,
+  UserCheck,
+  Clock,
+  ShieldCheck,
+  Power,
+  Play,
+  MonitorSmartphone,
+  MonitorOff,
+} from "lucide-react";
+import { SERVER_URL, SOCKET_URL } from "../config/server";
+import LiveRegistrationTable from "./LiveRegistrationTable"; // Ensure this path is correct
+
+const LiveOperations = () => {
+  const navigate = useNavigate();
+  const socketRef = useRef(null);
+  const [registrations, setRegistrations] = useState([]);
+  const [machineHistory, setMachineHistory] = useState([]);
+  const [currentEvent, setCurrentEvent] = useState({
+    name: "",
+    date: "",
+    status: "empty",
+  });
+  const [stats, setStats] = useState({
+    uptime: "00:00:00",
+    attendees: 0,
+    percentQuota: 0,
+    proxies: 0,
+  });
+  const [endingEvent, setEndingEvent] = useState(false);
+
+  useEffect(() => {
+    if (!localStorage.getItem("adminUser")) navigate("/admin");
+    socketRef.current = io(SOCKET_URL);
+
+    fetch(`${SERVER_URL}/api/admin/current-state`)
+      .then((res) => res.json())
+      .then((data) => {
+        setCurrentEvent({
+          name: data.eventName,
+          date: data.eventDate,
+          status: data.eventStatus,
+        });
+        fetch(`${SERVER_URL}/api/admin/registrations`)
+          .then((r) => r.json())
+          .then((reg) => setRegistrations(reg.filter((u) => u.attended === 1)));
+        fetch(`${SERVER_URL}/api/admin/machine-history`)
+          .then((r) => r.json())
+          .then((hist) => setMachineHistory(hist));
+      });
+
+    const ticker = setInterval(() => {
+      fetch(`${SERVER_URL}/api/admin/stats`)
+        .then((r) => r.json())
+        .then((s) => setStats(s));
+    }, 2000);
+
+    socketRef.current.on("new_registration", (user) =>
+      setRegistrations((prev) => [user, ...prev]),
+    );
+    socketRef.current.on("update_machines", () => {
+      fetch(`${SERVER_URL}/api/admin/machine-history`)
+        .then((r) => r.json())
+        .then((hist) => setMachineHistory(hist));
+    });
+
+    return () => {
+      socketRef.current?.disconnect();
+      clearInterval(ticker);
+    };
+  }, [navigate]);
+
+  // 🎯 WORKSTATION LOGIC: Extract only the unique, most recent state of each machine
+  const currentWorkstations = useMemo(() => {
+    const uniqueStations = new Map();
+    // Assuming backend sends DESC (newest first). First time we see an ID is its current state.
+    machineHistory.forEach((log) => {
+      if (!uniqueStations.has(log.stationId)) {
+        uniqueStations.set(log.stationId, log);
+      }
+    });
+    return Array.from(uniqueStations.values());
+  }, [machineHistory]);
+
+  const handleStartEvent = async () => {
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/start-event`, {
+        method: "POST",
+      });
+      if (res.ok) setCurrentEvent((prev) => ({ ...prev, status: "active" }));
+    } catch (err) {
+      alert("Failed to start event.");
+    }
+  };
+
+  const handleEndEvent = async () => {
+    if (!window.confirm("Are you sure you want to end this event phase?"))
+      return;
+    setEndingEvent(true);
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/end-event`, {
+        method: "POST",
+      });
+      if (res.ok) setCurrentEvent((prev) => ({ ...prev, status: "ended" }));
+    } catch (err) {
+      alert("Failed to end event.");
+    } finally {
+      setEndingEvent(false);
+    }
+  };
+
+  return (
+    <div
+      style={{ fontFamily: "'Roboto', sans-serif" }}
+      className="min-h-screen bg-ky-bg p-8 text-ky-text"
+    >
+      {/* ROW 1: HEADER & ACTIONS */}
+      <div className="flex justify-between items-end mb-8">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <span
+              className={`px-3 py-1 border text-[11px] font-black uppercase tracking-widest rounded-full 
+              ${currentEvent.status === "active" ? "bg-red-500/10 border-red-500/50 text-red-500 animate-pulse" : "bg-ky-bg border-ky-border text-ky-muted"}`}
+            >
+              {currentEvent.status === "active"
+                ? "Live Operations"
+                : "System Standby"}
+            </span>
+            <p className="text-ky-muted text-[11px] font-bold uppercase tracking-widest">
+              {currentEvent.date || "NO DATE"}
+            </p>
+          </div>
+          <h1 className="text-4xl font-black uppercase tracking-tight">
+            {currentEvent.name || "AWAITING INITIALIZATION"}
+          </h1>
+        </div>
+
+        <div className="flex gap-4">
+          <button
+            onClick={() => navigate("/admin/hub")}
+            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-ky-button-primary transition-all flex items-center gap-2 text-sm"
+          >
+            <ShieldCheck size={18} /> System Hub
+          </button>
+          {currentEvent.status === "waiting" && (
+            <button
+              onClick={handleStartEvent}
+              className="px-6 py-3 bg-ky-button-primary text-white font-bold rounded-xl shadow-lg hover:scale-105 transition-all flex items-center gap-2 text-sm"
+            >
+              <Play size={18} fill="currentColor" /> Launch Event
+            </button>
+          )}
+          {currentEvent.status === "active" && (
+            <button
+              onClick={handleEndEvent}
+              disabled={endingEvent}
+              className="px-6 py-3 bg-red-500/10 border border-red-500/50 text-red-500 font-bold rounded-xl hover:bg-red-500/20 transition-all flex items-center gap-2 text-sm disabled:opacity-50"
+            >
+              <Power size={18} /> End Event
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ROW 2: 4 DASHBOARD METRICS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <MetricCard
+          icon={<Users size={24} />}
+          label="Current Attendees"
+          value={stats.attendees}
+          color="text-blue-500"
+        />
+        <MetricCard
+          icon={<Activity size={24} />}
+          label="Completion Rate"
+          value={`${stats.percentQuota}%`}
+          color="text-green-500"
+        />
+        <MetricCard
+          icon={<UserCheck size={24} />}
+          label="Authorized Claims"
+          value={stats.proxies}
+          color="text-amber-500"
+        />
+        <MetricCard
+          icon={<Clock size={24} />}
+          label="Event Uptime"
+          value={stats.uptime}
+          mono
+          color="text-ky-text"
+        />
+      </div>
+
+      {/* ROW 3: 70/30 SPLIT (LIVE FEED / WORKSTATIONS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-10 gap-8">
+        {/* 70% - Live Attendance Feed */}
+        <div className="lg:col-span-7 bg-ky-surface border border-ky-border rounded-2xl overflow-hidden flex flex-col h-[600px]">
+          <div className="p-5 border-b border-ky-border bg-ky-bg/40 flex justify-between items-center">
+            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
+              Live Attendance Feed
+            </h3>
+          </div>
+          <div className="flex-1 overflow-auto">
+            <LiveRegistrationTable registrations={registrations} />
+          </div>
+        </div>
+
+        {/* 30% - Workstations */}
+        <div className="lg:col-span-3 bg-ky-surface border border-ky-border rounded-2xl flex flex-col h-[600px]">
+          <div className="p-5 border-b border-ky-border bg-ky-bg/40">
+            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
+              Active Workstations
+            </h3>
+          </div>
+          <div className="p-5 overflow-y-auto space-y-3 flex-1">
+            {currentWorkstations.length === 0 ? (
+              <p className="text-center text-sm text-ky-muted mt-10">
+                No terminals connected.
+              </p>
+            ) : (
+              currentWorkstations.map((m, idx) => {
+                const isConnected = m.action === "connected";
+                return (
+                  <div
+                    key={idx}
+                    className="p-4 bg-ky-bg border border-ky-border rounded-xl flex items-center gap-4"
+                  >
+                    <div
+                      className={`p-2 rounded-lg ${isConnected ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}
+                    >
+                      {isConnected ? (
+                        <MonitorSmartphone size={20} />
+                      ) : (
+                        <MonitorOff size={20} />
+                      )}
+                    </div>
+                    <div className="flex-1 truncate">
+                      <p className="font-bold text-sm text-ky-text">
+                        {m.stationId}
+                      </p>
+                      <p className="text-[10px] text-ky-muted font-mono">
+                        {m.ip} • {m.nickname || "Unknown"}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider">
+                      {isConnected ? (
+                        <span className="text-green-500">Online</span>
+                      ) : (
+                        <span className="text-red-500">Offline</span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const MetricCard = ({ icon, label, value, color, mono }) => (
+  <div className="bg-ky-surface border border-ky-border p-6 rounded-2xl flex items-center gap-5">
+    <div
+      className={`p-4 rounded-xl bg-ky-bg border border-ky-border/50 ${color}`}
+    >
+      {icon}
+    </div>
+    <div>
+      <p className="text-[10px] font-black text-ky-muted uppercase tracking-widest mb-1">
+        {label}
+      </p>
+      <p
+        className={`text-2xl font-black ${mono ? "font-mono" : ""} text-ky-text`}
+      >
+        {value}
+      </p>
+    </div>
+  </div>
+);
+
+export default LiveOperations;
