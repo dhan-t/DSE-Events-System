@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 import {
+  RotateCcw,
+  ArrowLeft,
+  Sheet,
+  FileText,
   Users,
   Activity,
   UserCheck,
@@ -133,6 +137,80 @@ const EventDashboard = () => {
     }
   };
 
+  const handleExportExcel = () => {
+    // A simple GET request opens perfectly in a new tab to trigger the download
+    window.open(`${SERVER_URL}/api/admin/export/xlsx`, "_blank");
+  };
+
+  const handleGeneratePDF = async () => {
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/generate-report`, {
+        method: "POST",
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        alert(errorData.error || "Failed to generate report.");
+        return;
+      }
+
+      // Convert the binary response into a downloadable file
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+
+      // Extract the filename from your backend's Content-Disposition header
+      const disposition = res.headers.get("Content-Disposition");
+      let filename = "Event_Report.pdf";
+      if (disposition && disposition.includes("filename=")) {
+        filename = disposition.split("filename=")[1].replace(/"/g, "");
+      }
+
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("PDF Download Error:", err);
+      alert("Network error. Could not generate PDF report.");
+    }
+  };
+
+  const handleRerunEvent = async () => {
+    // Optional: Use a simple browser confirm if you don't want to build a full UI modal here
+    const allowNew = window.confirm(
+      "Do you want to allow NEW registrations during this rerun?\n\n(Click OK for Yes, Cancel for No. Previously registered guests are locked in either way.)",
+    );
+
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/rerun-old-event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventName: currentEvent.name, // Ensure this matches your event state variable
+          allowNewRegistrations: allowNew,
+        }),
+      });
+
+      if (res.ok) {
+        // If your app uses WebSockets, this might auto-update.
+        // Otherwise, manually update the local state so the UI reflects the active status.
+        setCurrentEvent((prev) => ({ ...prev, status: "active" }));
+      } else {
+        const err = await res.json();
+        alert(err.error || "Failed to reactivate the event.");
+      }
+    } catch (err) {
+      console.error("Error reactivating event:", err);
+      alert("Server connection failed.");
+    }
+  };
+  const handleBackToDashboard = () => {
+    window.location.href = "/admin/dashboard";
+  };
+
   return (
     <div
       style={{ fontFamily: "'Roboto', sans-serif" }}
@@ -161,8 +239,22 @@ const EventDashboard = () => {
 
         <div className="flex gap-4">
           <button
+            onClick={handleExportExcel}
+            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-green-500 hover:border-green-500/50 hover:bg-green-500/10 transition-all flex items-center gap-2 text-sm"
+          >
+            <Sheet size={18} /> Attendance Sheet
+          </button>
+
+          <button
+            onClick={handleGeneratePDF}
+            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-blue-500 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all flex items-center gap-2 text-sm"
+          >
+            <FileText size={18} /> Generate Report
+          </button>
+
+          <button
             onClick={handleOpenFolder}
-            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-ky-button-primary transition-all flex items-center gap-2 text-sm"
+            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-ky-button-primary hover:border-ky-button-primary/50 hover:bg-ky-button-primary/10 transition-all flex items-center gap-2 text-sm"
           >
             <FolderOpen size={18} /> Open Folder
           </button>
@@ -184,6 +276,25 @@ const EventDashboard = () => {
             >
               <Power size={18} /> End Event
             </button>
+          )}
+
+          {/* 👇 NEW: Pops up only when the event is ended */}
+          {currentEvent.status === "ended" && (
+            <>
+              <button
+                onClick={handleRerunEvent}
+                className="px-6 py-3 bg-green-500/10 border border-green-500/50 text-green-500 font-bold rounded-xl hover:bg-green-500/20 transition-all flex items-center gap-2 text-sm"
+              >
+                <RotateCcw size={18} /> Reactivate
+              </button>
+
+              <button
+                onClick={handleBackToDashboard}
+                className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-text font-bold rounded-xl hover:text-ky-button-primary hover:border-ky-button-primary/50 transition-all flex items-center gap-2 text-sm"
+              >
+                <ArrowLeft size={18} /> Admin Dashboard
+              </button>
+            </>
           )}
         </div>
       </div>

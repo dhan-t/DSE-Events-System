@@ -26,7 +26,7 @@ function App() {
         {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
-          className="fixed top-6 right-6 p-3 rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
+          className="fixed bottom-6 left-6 p-3 rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
         >
           {isLight ? <Moon size={20} /> : <Sun size={20} />}
         </button>

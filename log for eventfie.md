@@ -700,7 +700,45 @@ WE WILL NOW BE REMAKING THE FORMS. IT WILL NOW UTILIZE A PROGRESS BAR
 
 
 
+We will now be streamlining the design and flow of the registration system. to ensure that users will be able to use it in less than a minute. all functions here are working, we just need to separate the steps into different parts on the same progressive line.
 
+
+
+HERE IS THE NEW FLOW and look of each part/page:
+
+1ST STEP: search the name of the client \[it shall use the background color from global css and will be a flex down. at the upper middle section it will have \[EVENT NAME] in bold and title size and under it the \[DATE] | \[WORKSTATION NAME] variables. After those two it will have a "Welcome! Let's get you checked in." message above the search bar. The search bar will be colored as the background color for light mode. Inside the search bar is the search icon and showing a faint instructions to type their name or BSP ID.
+
+
+
+2\. Filter by claim type. It will now be a bento style box using foreground color and rounded edges. it will have flex down direction. at the top it will have "Claim Type" smaller size than title size. Below it a question "Who is checking in for \[Name]?". Below that is a flex right direction card style button letting users choose between "I'm checking myself in" and "I'm checking in for someone else" both have icons former having single person and latter having two person icon. below it is a next step button. below it is a step bar that is on the second circle already. for other steps it will be the same style: step bar that has 5 steps, progress color is yellow and the to be progressed is white for darkmode or light gray on light mode. once step is completed, the icon will be check. if in the current step, it will only be circle white.
+
+
+
+3\. Verify attendee step. same bento style box, same flex down direction. contents are as followed: same size as title for step 2, but the text is written as "Please verify the attendee". below it is the forms part. Name (auto fill, with icon of 1 person to the left), a flex right for 2 fields: ID Number (id number, icon of id on the left), Department (department, icon of briefcase to the left), then a conditional final field: "Type your name here..." only available when user selects i am checking for someone else. then lastly the next step button and the step bar.
+
+
+
+4\. Photo step. same beto style box, same flex down direction. contents are as followed: same size as title for step 2, but the text is written as "Let's take your photo". below it is the camera viewfinder with an icon of portrait rectangle overlay. the icon should be centered to signal the users to be in center frame. add a text overlay that says "align yourself to the box" or something more formal. below it is a shutter button that has 2 states: pure white circle to snap a photo, and red color circle with an "X" icon to signal to the user they can re-do the photo.  then lastly the next step button and the step bar.
+
+
+
+5\. signature page: same beto style box, same flex down direction. contents are as followed: same size as title for step 2, but the text is written as "(Optional) Your signature". below it is the signature field with an outline stroke frame. if able to, make it have a dotted effect like a pen pad. it should have a "clear" button.   then lastly the next step button and the step bar.
+
+
+
+6\. the final message. this time, a large green check icon will be the prominent one. it should be big. then a message  same size as title for step 2, but the text is written as "You're all set!" below it as smaller size and non bold: "Your registration is complete. You may now proceed into the event."
+
+then lastly the okay (will proceed to start a 3 second timer to restart the process of the registration for the next user) but it will also just have a 6 second auto timer so users dont need to click it and it will proceed anyway and the step bar will show all checks and will turn green.
+
+
+
+I WANT:
+
+* consistent design language. copy how google typically does these types of designs (material 2-3)
+* utilize material 3 font sizing accordingly
+* use roboto font. do not caps lock to avoid making it intimidating.
+* use the colors in global.css
+* all in one page, but if its too messy, i want a clean implementation of it per page.
 
 
 

@@ -588,7 +588,9 @@ app.post("/api/admin/open-folder", (req, res) => {
         command = `open "${folderPath}"`;
         break;
       case "win32":
-        command = `explorer "${folderPath}"`;
+        // Windows explorer often prefers backslashes
+        const winPath = folderPath.replace(/\//g, "\\");
+        command = `explorer "${winPath}"`;
         break;
       default:
         command = `xdg-open "${folderPath}"`;
@@ -597,12 +599,19 @@ app.post("/api/admin/open-folder", (req, res) => {
 
     exec(command, (err) => {
       if (err) {
-        console.error("❌ Failed to open folder:", err);
-        return res.status(500).json({ error: "Failed to execute OS command." });
+        // ⚠️ Windows 'explorer.exe' notoriously returns an error code even when it succeeds.
+        // We log it for debugging, but we DO NOT send a 500 error back to the frontend.
+        console.warn(
+          "⚠️ OS folder command executed with warning (Safe to ignore):",
+          err.message,
+        );
       }
-      res.json({ success: true });
+
+      // Always return success since the GUI command detaches successfully
+      return res.json({ success: true });
     });
   } catch (err) {
+    console.error("Folder open error:", err);
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
@@ -901,28 +910,43 @@ const drawPieChart = (pdf, centerX, centerY, radius, data, colors) => {
   const total = Object.values(data).reduce((a, b) => a + b, 0);
   if (total === 0) return;
 
-  let currentAngle = 0;
+  let currentAngle = -Math.PI / 2; // start from top
+
   Object.values(data).forEach((value, index) => {
-    const sliceAngle = (value / total) * 360;
-    const startAngleRad = (currentAngle * Math.PI) / 180;
+    const sliceAngle = (value / total) * 2 * Math.PI;
+    const steps = Math.max(8, Math.ceil(sliceAngle * radius));
 
-    pdf.setFillColor(...hexToRgb(colors[index % colors.length]));
-    pdf.setDrawColor(...hexToRgb(colors[index % colors.length]));
-
-    const steps = Math.max(5, Math.ceil(Math.abs(sliceAngle) / 5));
-    const points = [];
+    // Build absolute polygon points: center → arc → back to center
+    const points = [[centerX, centerY]];
 
     for (let i = 0; i <= steps; i++) {
-      const angleRad =
-        ((currentAngle + (i / steps) * sliceAngle) * Math.PI) / 180;
+      const angle = currentAngle + (i / steps) * sliceAngle;
       points.push([
-        centerX + radius * Math.cos(angleRad) - centerX,
-        centerY + radius * Math.sin(angleRad) - centerY,
+        centerX + radius * Math.cos(angle),
+        centerY + radius * Math.sin(angle),
       ]);
     }
 
-    points.push([0, 0]);
-    pdf.lines(points, centerX, centerY, [1, 1], "F");
+    points.push([centerX, centerY]); // close back to center
+
+    const [r, g, b] = hexToRgb(colors[index % colors.length]);
+    pdf.setFillColor(r, g, b);
+    pdf.setDrawColor(r, g, b);
+
+    // Draw filled polygon using moveTo/lineTo pattern
+    pdf.saveGraphicsState();
+    const firstPoint = points[0];
+    pdf.internal.write(
+      `${(firstPoint[0] * pdf.internal.scaleFactor).toFixed(2)} ${((pdf.internal.pageSize.getHeight() - firstPoint[1]) * pdf.internal.scaleFactor).toFixed(2)} m`,
+    );
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i];
+      pdf.internal.write(
+        `${(p[0] * pdf.internal.scaleFactor).toFixed(2)} ${((pdf.internal.pageSize.getHeight() - p[1]) * pdf.internal.scaleFactor).toFixed(2)} l`,
+      );
+    }
+    pdf.internal.write("f"); // fill
+    pdf.restoreGraphicsState();
 
     currentAngle += sliceAngle;
   });
@@ -993,13 +1017,14 @@ app.post("/api/admin/generate-report", (req, res) => {
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const colors = [
-      "#FF6B6B",
-      "#4ECDC4",
-      "#45B7D1",
-      "#FFA07A",
-      "#98D8C8",
-      "#F7DC6F",
-      "#BB8FCE",
+      "#FF3B30", // macOS Red
+      "#FF9500", // macOS Orange
+      "#FFCC00", // macOS Yellow
+      "#34C759", // macOS Green
+      "#32ADE6", // macOS Cyan
+      "#007AFF", // macOS Blue
+      "#AF52DE", // macOS Purple
+      "#FF2D55", // macOS Pink
     ];
 
     pdf.setFontSize(28);

@@ -73,11 +73,6 @@ const Machine = () => {
       alert(errorData?.error || "Registration failed.");
       throw new Error("Registration Failed");
     }
-
-    // ❌ REMOVED: alert("Registration Processed Successfully");
-    // ❌ REMOVED: setSelectedUser(null);
-    // By silently finishing here, we allow the RegistrationForm component to
-    // progress to Step 5 (The Big Green Checkmark) uninterrupted!
   };
 
   // --- 1. PROVISIONING SCREEN (Joining) ---

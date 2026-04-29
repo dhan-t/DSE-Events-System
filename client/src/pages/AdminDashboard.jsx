@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Home,
+  UserPlus,
   Settings,
   Sun,
   Moon,
@@ -30,6 +31,11 @@ const Sidebar = ({ activePage, setActivePage, darkMode, toggleDarkMode }) => {
     { id: "home", icon: Home, label: "Home" },
     { id: "settings", icon: Settings, label: "Settings" },
   ];
+  const [isLight, setIsLight] = useState(false);
+  const toggleTheme = () => {
+    setIsLight(!isLight);
+    document.documentElement.classList.toggle("light-mode");
+  };
 
   return (
     <aside
@@ -48,7 +54,7 @@ const Sidebar = ({ activePage, setActivePage, darkMode, toggleDarkMode }) => {
           fontFamily: "'Roboto', sans-serif",
         }}
       >
-        EF
+        KS
       </div>
 
       {/* Nav */}
@@ -71,14 +77,12 @@ const Sidebar = ({ activePage, setActivePage, darkMode, toggleDarkMode }) => {
         ))}
       </nav>
 
-      {/* Dark mode toggle */}
       <button
-        onClick={toggleDarkMode}
-        title={darkMode ? "Light Mode" : "Dark Mode"}
-        className="w-10 h-10 rounded-xl flex items-center justify-center transition-all"
+        onClick={toggleTheme}
+        className="w-10 h-10 rounded-xl flex items-center justify-center transition-all rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
         style={{ color: "var(--color-muted)" }}
       >
-        {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+        {isLight ? <Moon size={20} /> : <Sun size={20} />}
       </button>
     </aside>
   );
@@ -387,12 +391,130 @@ const RemoveModal = ({ username, onClose, onConfirm }) => {
     </div>
   );
 };
+const AddAdminModal = ({ onClose, onConfirm }) => {
+  const [username, setUsername] = useState("");
+  const [pw1, setPw1] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!username.trim()) return setError("Username is required.");
+    if (!pw1 || !pw2) return setError("Both password fields are required.");
+    if (pw1 !== pw2) return setError("Passwords do not match.");
+    if (pw1.length < 6) return setError("Minimum 6 characters for password.");
+
+    setError("");
+    setLoading(true);
+    await onConfirm(username.trim(), pw1);
+    setLoading(false);
+  };
+
+  const inputStyle = {
+    backgroundColor: "var(--color-bg)",
+    borderColor: "var(--color-border)",
+    color: "var(--color-text-base)",
+    fontFamily: "'Roboto', sans-serif",
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <div
+        className="w-full max-w-sm rounded-[32px] border p-8 shadow-2xl animate-in zoom-in-95 duration-300"
+        style={{
+          backgroundColor: "var(--color-surface)",
+          borderColor: "var(--color-border)",
+          fontFamily: "'Roboto', sans-serif",
+        }}
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h2
+            className="text-lg font-black uppercase tracking-tight"
+            style={{ color: "var(--color-text-base)" }}
+          >
+            Add New Admin
+          </h2>
+          <button
+            onClick={onClose}
+            className="hover:opacity-70 transition-opacity"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <p
+          className="text-xs font-bold mb-6"
+          style={{ color: "var(--color-text-muted)" }}
+        >
+          Create a new administrator account with full system access.
+        </p>
+
+        <div className="space-y-3 mb-4">
+          <input
+            type="text"
+            placeholder="Username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoFocus
+            className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:border-[var(--color-accent)] transition-colors placeholder:opacity-50"
+            style={inputStyle}
+          />
+
+          {[
+            { val: pw1, set: setPw1, label: "Password" },
+            { val: pw2, set: setPw2, label: "Confirm Password" },
+          ].map(({ val, set, label }) => (
+            <div key={label} className="relative">
+              <input
+                type={show ? "text" : "password"}
+                placeholder={label}
+                value={val}
+                onChange={(e) => set(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:border-[var(--color-accent)] transition-colors pr-10 placeholder:opacity-50"
+                style={inputStyle}
+              />
+              <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 hover:opacity-70 transition-opacity"
+                style={{ color: "var(--color-text-muted)" }}
+              >
+                {show ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {error && (
+          <p className="text-red-500 text-xs font-bold mb-4 bg-red-500/10 p-2 rounded-lg border border-red-500/20">
+            {error}
+          </p>
+        )}
+
+        <button
+          onClick={handleSubmit}
+          disabled={loading}
+          className="w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all disabled:opacity-50 active:scale-[0.98] shadow-lg mt-2"
+          style={{
+            backgroundColor: "var(--color-accent)",
+            color: "var(--color-bg)",
+          }}
+        >
+          {loading ? "Creating..." : "Create Account"}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 // ─── Settings Page ─────────────────────────────────────────────────────────────
 const SettingsPage = () => {
   const [users, setUsers] = useState([]);
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   const fetchUsers = () =>
     fetch(`${SERVER_URL}/api/admin/users`)
@@ -403,6 +525,27 @@ const SettingsPage = () => {
   useEffect(() => {
     fetchUsers();
   }, []);
+  // 👇 2. ADD THE HANDLER FUNCTION
+  const handleAddAdmin = async (newUsername, newPassword) => {
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: newUsername, password: newPassword }),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setIsAddModalOpen(false); // Close the modal
+        fetchUsers(); // Refresh the table to show the new user
+      } else {
+        alert(data.error || "Failed to create new admin.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Network Error: Could not reach the server.");
+    }
+  };
 
   const handleUpdatePassword = async (username, newPassword) => {
     const res = await fetch(`${SERVER_URL}/api/admin/reset-password`, {
@@ -441,18 +584,34 @@ const SettingsPage = () => {
 
   return (
     <div className="min-h-full" style={{ fontFamily: "'Roboto', sans-serif" }}>
-      <h1
-        className="text-2xl font-black uppercase tracking-tight mb-1"
-        style={{ color: "var(--color-text)" }}
-      >
-        Settings
-      </h1>
-      <p
-        className="text-xs font-bold mb-6"
-        style={{ color: "var(--color-muted)" }}
-      >
-        Manage administrator accounts
-      </p>
+      {/* 👇 3. UPDATE THE HEADER TO INCLUDE THE BUTTON */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1
+            className="text-2xl font-black uppercase tracking-tight mb-1"
+            style={{ color: "var(--color-text-base)" }}
+          >
+            Settings
+          </h1>
+          <p
+            className="text-xs font-bold"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            Manage administrator accounts
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsAddModalOpen(true)}
+          className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm uppercase tracking-widest transition-all active:scale-[0.98] shadow-sm hover:opacity-90"
+          style={{
+            backgroundColor: "var(--color-accent)",
+            color: "var(--color-bg)",
+          }}
+        >
+          <UserPlus size={16} /> Add Admin
+        </button>
+      </div>
 
       <div
         className="rounded-2xl border overflow-hidden"
@@ -549,7 +708,12 @@ const SettingsPage = () => {
           ))
         )}
       </div>
-
+      {isAddModalOpen && (
+        <AddAdminModal
+          onClose={() => setIsAddModalOpen(false)}
+          onConfirm={handleAddAdmin}
+        />
+      )}
       {passwordTarget && (
         <PasswordModal
           username={passwordTarget}

@@ -11,17 +11,16 @@
   --color-ky-button-primary: var(--color-button-primary);
   --color-ky-button-secondary: var(--color-button-secondary);
 }
-
 :root {
   /* Kiesys Corporate Dark Mode */
   --color-bg: #1c1c1e;
   --color-surface: #2c2c2e;
   --color-surface-hover: #3a3a3c;
 
-  /* Corporate Accent - Mint Green */
-  --color-accent: #e8ffe8;
-  --color-accent-hover: #d0f5d0;
-  --color-accent-muted: #a8eba8;
+  /* Corporate Accent - Grayscale (Light for Dark Mode) */
+  --color-accent: #ffffff;
+  --color-accent-hover: #e5e5e5;
+  --color-accent-muted: #a3a3a3;
 
   /* Button Colors */
   --color-button-primary: #f2bf02;
@@ -30,7 +29,7 @@
   --color-button-secondary-hover: #4f7a3b;
 
   /* Text Colors */
-  --color-text-base: #fafffa;
+  --color-text-base: #ffffff;
   --color-text-muted: #a8a8a8;
 
   /* Borders & Separators */
@@ -40,14 +39,14 @@
 
 :root.light-mode {
   /* Kiesys Corporate Light Mode */
-  --color-bg: #fafffa;
-  --color-surface: #f2f7f2;
-  --color-surface-hover: #e8ffe8;
+  --color-bg: #fdfdfd;
+  --color-surface: #f4f4f4;
+  --color-surface-hover: #e5e5e5;
 
-  /* Corporate Accent - Mint Green */
-  --color-accent: #e8ffe8;
-  --color-accent-hover: #d0f5d0;
-  --color-accent-muted: #b8e8b8;
+  /* Corporate Accent - Grayscale (Dark for Light Mode) */
+  --color-accent: #171717;
+  --color-accent-hover: #333333;
+  --color-accent-muted: #737373;
 
   /* Button Colors */
   --color-button-primary: #f2bf02;
@@ -56,12 +55,12 @@
   --color-button-secondary-hover: #4f7a3b;
 
   /* Text Colors */
-  --color-text-base: #1b1d1b;
+  --color-text-base: #171717;
   --color-text-muted: #5a5a5a;
 
   /* Borders & Separators */
-  --color-border: #e8ffe8;
-  --color-border-subtle: #f2f7f2;
+  --color-border: #e5e5e5;
+  --color-border-subtle: #f4f4f4;
 }
 
 body {
