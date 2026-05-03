@@ -6,14 +6,28 @@ const Database = require("better-sqlite3");
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const xlsx = require("xlsx");
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 const { jsPDF } = require("jspdf");
 const autoTable =
   require("jspdf-autotable").default || require("jspdf-autotable");
-const { exec } = require("child_process"); // Native OS integration
+const { exec } = require("child_process");
 
-// --- 1. INITIALIZATION ---
+// ─── 1. DATA ROOT ─────────────────────────────────────────────────────────────
+// Everything lives in ~/Documents/KiESys — writable on any Windows machine,
+// fully outside the .asar bundle so Electron can read/write freely.
+const DATA_ROOT = path.join(os.homedir(), "Documents", "KiESys");
+const ASSETS_ROOT = path.join(DATA_ROOT, "events");
+const UPLOADS_DIR = path.join(DATA_ROOT, "uploads");
+const DB_PATH = path.join(DATA_ROOT, "eventfie.db");
+
+// Create folder structure on startup if it doesn't exist yet
+[DATA_ROOT, ASSETS_ROOT, UPLOADS_DIR].forEach((dir) => {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+});
+
+// ─── 2. INITIALIZATION ────────────────────────────────────────────────────────
 const app = express();
 const server = http.createServer(app);
 app.use(cors({ origin: "*" }));
@@ -21,13 +35,7 @@ const io = new Server(server, { cors: { origin: "*" } });
 const serverStartTime = Date.now();
 let activeMachines = new Map();
 
-// --- 2. DIRECTORY & HELPERS ---
-const assetsRoot = path.join(__dirname, "assets");
-if (!fs.existsSync(assetsRoot)) fs.mkdirSync(assetsRoot, { recursive: true });
-
-const uploadDir = path.join(__dirname, "uploads");
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-
+// ─── 3. HELPERS ───────────────────────────────────────────────────────────────
 const sanitizeFileName = (value) =>
   value
     .toString()
@@ -37,7 +45,7 @@ const sanitizeFileName = (value) =>
     .toLowerCase() || "unnamed_event";
 
 const getEventFolder = (eventName) =>
-  path.join(assetsRoot, sanitizeFileName(eventName));
+  path.join(ASSETS_ROOT, sanitizeFileName(eventName));
 
 const getCurrentSessionFolder = (eventName) => {
   const sessionAttr = db
@@ -56,8 +64,7 @@ const getCurrentSessionFolder = (eventName) => {
   const numbers = folders
     .map((f) => parseInt(f.replace("session_", "")))
     .filter((n) => !isNaN(n));
-  const max = Math.max(...numbers);
-  return `session_${max}`;
+  return `session_${Math.max(...numbers)}`;
 };
 
 const ensureEventFolders = (eventName) => {
@@ -74,8 +81,8 @@ const ensureEventFolders = (eventName) => {
   return { eventFolder, sessionFolder, photoDir, sigDir };
 };
 
-// --- DATABASE SETUP (RELATIONAL MODEL) ---
-const db = new Database(path.join(__dirname, "eventfie.db"));
+// ─── 4. DATABASE ──────────────────────────────────────────────────────────────
+const db = new Database(DB_PATH);
 db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -132,7 +139,7 @@ const getEventName = () =>
   db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
     ?.value || "unnamed_event";
 
-// --- MULTI-SHEET EXPORT ENGINE ---
+// ─── 5. MULTI-SHEET EXPORT ENGINE ─────────────────────────────────────────────
 const saveRegisteredLogToDisk = (eventName) => {
   const guests = db.prepare("SELECT * FROM guests").all();
   if (guests.length === 0) return null;
@@ -166,11 +173,11 @@ const saveRegisteredLogToDisk = (eventName) => {
     "Master Overview",
   );
 
-  // SHEETS 2 to N: DAILY AUDIT LOGS
+  // SHEETS 2–N: SESSION AUDIT LOGS
   const allLogs = db
     .prepare(
-      `SELECT l.*, g.name, g.id as empId, g.dept 
-       FROM attendance_logs l 
+      `SELECT l.*, g.name, g.id as empId, g.dept
+       FROM attendance_logs l
        JOIN guests g ON l.clientId = g.clientId
        ORDER BY l.regTime ASC`,
     )
@@ -210,7 +217,7 @@ const saveRegisteredLogToDisk = (eventName) => {
   return { filePath, fileName, wb };
 };
 
-// --- MIDDLEWARE ---
+// ─── 6. MIDDLEWARE ────────────────────────────────────────────────────────────
 app.use(
   cors({
     origin: "*",
@@ -227,10 +234,13 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/assets", express.static(path.join(__dirname, "assets")));
-const upload = multer({ dest: "uploads/" });
+// Serve the events folder so photos/signatures are reachable as /assets/...
+app.use("/assets", express.static(ASSETS_ROOT));
 
-// --- SOCKETS ---
+// Multer writes temp files to the writable uploads folder
+const upload = multer({ dest: UPLOADS_DIR });
+
+// ─── 7. SOCKETS ───────────────────────────────────────────────────────────────
 io.on("connection", (socket) => {
   const clientIp = socket.handshake.address.replace("::ffff:", "");
 
@@ -294,7 +304,6 @@ io.on("connection", (socket) => {
         eventStatus,
         new Date().toISOString(),
       );
-
       activeMachines.set(stationKey, {
         ...machineInfo,
         status: "disconnected",
@@ -305,14 +314,26 @@ io.on("connection", (socket) => {
   });
 });
 
-// --- API ROUTES ---
+// ─── 8. API ROUTES ────────────────────────────────────────────────────────────
+app.get("/api/admin/check-setup", (req, res) => {
+  try {
+    // Count how many admin accounts exist
+    const userCount = db
+      .prepare("SELECT COUNT(*) as count FROM users")
+      .get().count;
 
-app.get("/api/ping", (req, res) => res.json({ ok: true }));
+    // Returns true if at least 1 admin exists, false if the database is empty
+    res.json({ isSetup: userCount > 0 });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to check system setup." });
+  }
+});
+
+app.get("/api/ping", (req, res) => res.json({ ok: true, dataRoot: DATA_ROOT }));
 
 app.get("/api/guests/search", (req, res) => {
   const { q } = req.query;
   if (!q || q.trim().length === 0) return res.json([]);
-
   const searchStr = `%${q.toLowerCase()}%`;
   try {
     const results = db
@@ -332,19 +353,18 @@ app.get("/api/admin/registrations", (req, res) => {
 
 app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
   const { eventName, eventDate } = req.body;
-
   try {
     db.prepare(
       "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
     ).run("currentSessionPath", "session_1");
     const { eventFolder } = ensureEventFolders(eventName);
-    const masterlistPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
 
-    fs.copyFileSync(req.file.path, masterlistPath);
-
-    const metaPath = path.join(eventFolder, "meta.json");
+    fs.copyFileSync(
+      req.file.path,
+      path.join(eventFolder, "INITIAL_MASTERLIST.xlsx"),
+    );
     fs.writeFileSync(
-      metaPath,
+      path.join(eventFolder, "meta.json"),
       JSON.stringify({ eventName, eventDate }, null, 2),
     );
 
@@ -367,7 +387,6 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
       db.transaction(() => {
         db.prepare("DELETE FROM guests").run();
         db.prepare("DELETE FROM attendance_logs").run();
-
         const insert = db.prepare(
           `INSERT OR IGNORE INTO guests (id, clientId, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, 0, '')`,
         );
@@ -387,7 +406,6 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
       })();
 
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-
       io.emit("status_change", { status: "waiting" });
       res.json({ success: true, count: results.length });
     } else {
@@ -401,7 +419,7 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
   }
 });
 
-// --- ADMIN AUTH ---
+// ─── ADMIN AUTH ───────────────────────────────────────────────────────────────
 
 app.post("/api/admin/create", async (req, res) => {
   try {
@@ -423,7 +441,9 @@ app.post("/api/admin/login", async (req, res) => {
       .get(req.body.username);
     if (user && (await bcrypt.compare(req.body.password, user.password))) {
       res.json({ success: true, username: user.username });
-    } else res.status(401).json({ error: "Invalid credentials." });
+    } else {
+      res.status(401).json({ error: "Invalid credentials." });
+    }
   } catch (err) {
     res.status(500).json({ error: "Login failed." });
   }
@@ -450,8 +470,7 @@ app.post("/api/admin/reset-password", async (req, res) => {
 });
 
 app.get("/api/admin/users", (req, res) => {
-  const users = db.prepare("SELECT id, username, created_at FROM users").all();
-  res.json(users);
+  res.json(db.prepare("SELECT id, username, created_at FROM users").all());
 });
 
 app.delete("/api/admin/remove-user", (req, res) => {
@@ -460,7 +479,6 @@ app.delete("/api/admin/remove-user", (req, res) => {
     return res
       .status(400)
       .json({ error: "Cannot remove the last admin account." });
-
   const result = db
     .prepare("DELETE FROM users WHERE username = ?")
     .run(req.body.username);
@@ -468,7 +486,7 @@ app.delete("/api/admin/remove-user", (req, res) => {
   else res.status(404).json({ error: "User not found" });
 });
 
-// --- EVENT STATE ---
+// ─── EVENT STATE ──────────────────────────────────────────────────────────────
 
 app.get("/api/admin/current-state", (req, res) => {
   const eventName =
@@ -490,12 +508,12 @@ app.get("/api/admin/current-state", (req, res) => {
 
 app.get("/api/admin/old-events", (req, res) => {
   try {
-    if (!fs.existsSync(assetsRoot)) return res.json({ events: [] });
-    const folders = fs.readdirSync(assetsRoot);
-    const events = folders
-      .filter((f) => fs.lstatSync(path.join(assetsRoot, f)).isDirectory())
+    if (!fs.existsSync(ASSETS_ROOT)) return res.json({ events: [] });
+    const events = fs
+      .readdirSync(ASSETS_ROOT)
+      .filter((f) => fs.lstatSync(path.join(ASSETS_ROOT, f)).isDirectory())
       .map((folder) => {
-        const folderPath = path.join(assetsRoot, folder);
+        const folderPath = path.join(ASSETS_ROOT, folder);
         const metaPath = path.join(folderPath, "meta.json");
         const meta = fs.existsSync(metaPath)
           ? JSON.parse(fs.readFileSync(metaPath, "utf8"))
@@ -532,14 +550,11 @@ app.post("/api/admin/start-event", (req, res) => {
 app.post("/api/admin/end-event", (req, res) => {
   const eventName = getEventName();
   saveRegisteredLogToDisk(eventName);
-
   db.prepare(
     "UPDATE settings SET value = 'ended' WHERE key = 'eventStatus'",
   ).run();
   io.emit("status_change", { status: "ended" });
-  console.log(
-    `🛑 Event Ended. Final registrations locked and saved to Multi-Sheet Excel.`,
-  );
+  console.log(`🛑 Event Ended. Registrations locked and saved.`);
   res.json({ success: true });
 });
 
@@ -565,32 +580,26 @@ app.post("/api/admin/reset-system", (req, res) => {
   }
 });
 
-// --- OS INTEGRATION ---
+// ─── OS INTEGRATION ───────────────────────────────────────────────────────────
 app.post("/api/admin/open-folder", (req, res) => {
   try {
     const eventName = getEventName();
-
-    if (!eventName || eventName === "empty" || eventName === "unnamed_event") {
+    if (!eventName || eventName === "empty" || eventName === "unnamed_event")
       return res.status(400).json({ error: "No active event to open." });
-    }
 
     const folderPath = getEventFolder(eventName);
-
-    if (!fs.existsSync(folderPath)) {
+    if (!fs.existsSync(folderPath))
       return res
         .status(404)
-        .json({ error: "Event folder does not exist yet on disk." });
-    }
+        .json({ error: "Event folder does not exist yet." });
 
-    let command = "";
+    let command;
     switch (process.platform) {
       case "darwin":
         command = `open "${folderPath}"`;
         break;
       case "win32":
-        // Windows explorer often prefers backslashes
-        const winPath = folderPath.replace(/\//g, "\\");
-        command = `explorer "${winPath}"`;
+        command = `explorer "${folderPath.replace(/\//g, "\\")}"`;
         break;
       default:
         command = `xdg-open "${folderPath}"`;
@@ -598,17 +607,13 @@ app.post("/api/admin/open-folder", (req, res) => {
     }
 
     exec(command, (err) => {
-      if (err) {
-        // ⚠️ Windows 'explorer.exe' notoriously returns an error code even when it succeeds.
-        // We log it for debugging, but we DO NOT send a 500 error back to the frontend.
+      // Windows explorer returns a non-zero exit code even on success — safe to ignore
+      if (err)
         console.warn(
-          "⚠️ OS folder command executed with warning (Safe to ignore):",
+          "⚠️ OS folder open warning (safe to ignore):",
           err.message,
         );
-      }
-
-      // Always return success since the GUI command detaches successfully
-      return res.json({ success: true });
+      res.json({ success: true });
     });
   } catch (err) {
     console.error("Folder open error:", err);
@@ -616,11 +621,11 @@ app.post("/api/admin/open-folder", (req, res) => {
   }
 });
 
-// --- MULTI-SHEET RERUN ENGINE ---
+// ─── MULTI-SHEET RERUN ENGINE ─────────────────────────────────────────────────
 
 app.post("/api/admin/rerun-old-event", (req, res) => {
   const { eventName, allowNewRegistrations } = req.body;
-  const eventFolder = path.join(assetsRoot, sanitizeFileName(eventName));
+  const eventFolder = path.join(ASSETS_ROOT, sanitizeFileName(eventName));
   const initialPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
   const registeredLogPath = path.join(
     eventFolder,
@@ -649,23 +654,18 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
       const insertGuest = db.prepare(
         `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      const insertLog = db.prepare(`
-        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
+      const insertLog = db.prepare(
+        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
 
       if (fs.existsSync(registeredLogPath)) {
         const regWb = xlsx.readFile(registeredLogPath);
-
         const masterRows = xlsx.utils.sheet_to_json(
           regWb.Sheets["Master Overview"] || regWb.Sheets[regWb.SheetNames[0]],
         );
         for (const row of masterRows) {
           const clientId = (row["CLIENTID"] || "").toString();
           const history = row["Sessions Attended"] || "";
-          const attendedState =
-            !allowNewRegistrations && history !== "" ? 1 : 0;
-
           insertGuest.run(
             clientId,
             (row["EMPLOYEE ID"] || "").toString(),
@@ -673,18 +673,16 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
             row["Gender"] || "",
             row["Cellphone Number"] || "",
             row["Department/Remarks"] || "",
-            attendedState,
+            !allowNewRegistrations && history !== "" ? 1 : 0,
             history,
           );
         }
 
-        const sessionSheets = regWb.SheetNames.filter((name) =>
-          name.startsWith("Session_"),
-        );
-        for (const sheetName of sessionSheets) {
+        for (const sheetName of regWb.SheetNames.filter((n) =>
+          n.startsWith("Session_"),
+        )) {
           const sNum = sheetName.replace("Session_", "");
-          const logRows = xlsx.utils.sheet_to_json(regWb.Sheets[sheetName]);
-          for (const row of logRows) {
+          for (const row of xlsx.utils.sheet_to_json(regWb.Sheets[sheetName])) {
             insertLog.run(
               (row["CLIENTID"] || "").toString(),
               sNum,
@@ -703,10 +701,9 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
         }
       } else {
         const fallbackWb = xlsx.readFile(initialPath);
-        const masterRows = xlsx.utils.sheet_to_json(
+        for (const row of xlsx.utils.sheet_to_json(
           fallbackWb.Sheets[fallbackWb.SheetNames[0]],
-        );
-        for (const row of masterRows) {
+        )) {
           insertGuest.run(
             (row["CLIENTID"] || "").toString(),
             (row["EMPLOYEE ID"] || "").toString(),
@@ -744,7 +741,7 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
   }
 });
 
-// --- REGISTRATION ---
+// ─── REGISTRATION ─────────────────────────────────────────────────────────────
 
 app.post("/api/register", (req, res) => {
   const { clientId, isProxy, representativeName, photo, signature, stationId } =
@@ -765,11 +762,11 @@ app.post("/api/register", (req, res) => {
       )
       .get(clientId);
 
-    if (existingGuest && existingGuest.attended === 1) {
+    if (existingGuest && existingGuest.attended === 1)
       return res.status(400).json({
-        error: `Client already claimed their registration during this event phase.`,
+        error:
+          "Client already claimed their registration during this event phase.",
       });
-    }
 
     const eventSlug = sanitizeFileName(eventName);
     const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
@@ -803,12 +800,9 @@ app.post("/api/register", (req, res) => {
       db.prepare(
         `UPDATE guests SET attended = 1, sessions_attended = ? WHERE clientId = ?`,
       ).run(newSessionHistory, clientId);
-
       db.prepare(
-        `
-        INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `,
+        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         clientId,
         currentSessionNum,
@@ -842,7 +836,7 @@ app.post("/api/register", (req, res) => {
   }
 });
 
-// --- EXPORT ---
+// ─── EXPORT ───────────────────────────────────────────────────────────────────
 
 app.get("/api/admin/export/xlsx", (req, res) => {
   const eventName = getEventName() || "eventfie";
@@ -850,7 +844,6 @@ app.get("/api/admin/export/xlsx", (req, res) => {
     const logData = saveRegisteredLogToDisk(eventName);
     if (!logData)
       return res.status(400).json({ error: "No attendees recorded yet." });
-
     const buffer = xlsx.write(logData.wb, { type: "buffer", bookType: "xlsx" });
     res.header(
       "Content-Type",
@@ -863,11 +856,10 @@ app.get("/api/admin/export/xlsx", (req, res) => {
   }
 });
 
-// --- PDF CHART HELPERS ---
+// ─── PDF CHART HELPERS ────────────────────────────────────────────────────────
 
 const generateChartData = () => {
   const guests = db.prepare("SELECT * FROM guests WHERE attended = 1").all();
-
   const genderCounts = {};
   const deptCounts = {};
   const claimCounts = { "Self Claim": 0, "Representative Claim": 0 };
@@ -886,7 +878,6 @@ const generateChartData = () => {
       (genderCounts[g.gender || "N/A"] || 0) + 1;
     deptCounts[g.dept || "N/A"] = (deptCounts[g.dept || "N/A"] || 0) + 1;
   });
-
   logs.forEach((l) => {
     if (l.isAuthorizedClaim === 1) claimCounts["Representative Claim"]++;
     else claimCounts["Self Claim"]++;
@@ -916,9 +907,7 @@ const drawPieChart = (pdf, centerX, centerY, radius, data, colors) => {
     const sliceAngle = (value / total) * 2 * Math.PI;
     const steps = Math.max(8, Math.ceil(sliceAngle * radius));
 
-    // Build absolute polygon points: center → arc → back to center
     const points = [[centerX, centerY]];
-
     for (let i = 0; i <= steps; i++) {
       const angle = currentAngle + (i / steps) * sliceAngle;
       points.push([
@@ -926,26 +915,25 @@ const drawPieChart = (pdf, centerX, centerY, radius, data, colors) => {
         centerY + radius * Math.sin(angle),
       ]);
     }
-
-    points.push([centerX, centerY]); // close back to center
+    points.push([centerX, centerY]);
 
     const [r, g, b] = hexToRgb(colors[index % colors.length]);
     pdf.setFillColor(r, g, b);
     pdf.setDrawColor(r, g, b);
 
-    // Draw filled polygon using moveTo/lineTo pattern
+    const sf = pdf.internal.scaleFactor;
+    const ph = pdf.internal.pageSize.getHeight();
+
     pdf.saveGraphicsState();
-    const firstPoint = points[0];
     pdf.internal.write(
-      `${(firstPoint[0] * pdf.internal.scaleFactor).toFixed(2)} ${((pdf.internal.pageSize.getHeight() - firstPoint[1]) * pdf.internal.scaleFactor).toFixed(2)} m`,
+      `${(points[0][0] * sf).toFixed(2)} ${((ph - points[0][1]) * sf).toFixed(2)} m`,
     );
     for (let i = 1; i < points.length; i++) {
-      const p = points[i];
       pdf.internal.write(
-        `${(p[0] * pdf.internal.scaleFactor).toFixed(2)} ${((pdf.internal.pageSize.getHeight() - p[1]) * pdf.internal.scaleFactor).toFixed(2)} l`,
+        `${(points[i][0] * sf).toFixed(2)} ${((ph - points[i][1]) * sf).toFixed(2)} l`,
       );
     }
-    pdf.internal.write("f"); // fill
+    pdf.internal.write("f");
     pdf.restoreGraphicsState();
 
     currentAngle += sliceAngle;
@@ -1017,14 +1005,14 @@ app.post("/api/admin/generate-report", (req, res) => {
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const colors = [
-      "#FF3B30", // macOS Red
-      "#FF9500", // macOS Orange
-      "#FFCC00", // macOS Yellow
-      "#34C759", // macOS Green
-      "#32ADE6", // macOS Cyan
-      "#007AFF", // macOS Blue
-      "#AF52DE", // macOS Purple
-      "#FF2D55", // macOS Pink
+      "#FF3B30",
+      "#FF9500",
+      "#FFCC00",
+      "#34C759",
+      "#32ADE6",
+      "#007AFF",
+      "#AF52DE",
+      "#FF2D55",
     ];
 
     pdf.setFontSize(28);
@@ -1070,7 +1058,6 @@ app.post("/api/admin/generate-report", (req, res) => {
       else otherCount += d[1];
     });
     if (otherCount > 0) topDepts["Others"] = otherCount;
-
     currentY = drawPieChartWithLegend(
       pdf,
       "Department Distribution (Top 6)",
@@ -1100,15 +1087,6 @@ app.post("/api/admin/generate-report", (req, res) => {
     pdf.setFont(undefined, "bold");
     pdf.text("Detailed Attendance Summary", 15, 15);
 
-    const tableData = guests.map((g) => [
-      g.clientId,
-      g.name || "N/A",
-      g.id || "N/A",
-      g.dept || "N/A",
-      g.gender || "N/A",
-      g.sessions_attended || "1",
-    ]);
-
     autoTable(pdf, {
       head: [
         [
@@ -1120,7 +1098,14 @@ app.post("/api/admin/generate-report", (req, res) => {
           "Sessions Attended",
         ],
       ],
-      body: tableData,
+      body: guests.map((g) => [
+        g.clientId,
+        g.name || "N/A",
+        g.id || "N/A",
+        g.dept || "N/A",
+        g.gender || "N/A",
+        g.sessions_attended || "1",
+      ]),
       startY: 25,
       theme: "grid",
       headStyles: {
@@ -1132,10 +1117,9 @@ app.post("/api/admin/generate-report", (req, res) => {
       alternateRowStyles: { fillColor: [240, 240, 240] },
       margin: { top: 25, right: 10, bottom: 15, left: 10 },
       didDrawPage: (data) => {
-        const pageCount = pdf.internal.getNumberOfPages();
         pdf.setFontSize(8);
         pdf.text(
-          `Page ${data.pageNumber} of ${pageCount}`,
+          `Page ${data.pageNumber} of ${pdf.internal.getNumberOfPages()}`,
           pageWidth / 2,
           pageHeight - 8,
           { align: "center" },
@@ -1158,7 +1142,7 @@ app.post("/api/admin/generate-report", (req, res) => {
   }
 });
 
-// --- STATS & HISTORY ---
+// ─── STATS & HISTORY ──────────────────────────────────────────────────────────
 
 app.get("/api/admin/machine-history", (req, res) => {
   const startTime = db
@@ -1180,7 +1164,6 @@ app.get("/api/admin/stats", (req, res) => {
     .prepare("SELECT COUNT(*) as count FROM guests WHERE attended = 1")
     .get().count;
 
-  // Count proxies from attendance_logs for the *current active session* to match live metrics
   const currentSessionNum = (
     db
       .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
@@ -1217,7 +1200,25 @@ app.get("/api/admin/stats", (req, res) => {
   });
 });
 
-// --- SERVER START ---
+// Serve the compiled React frontend — MUST use __dirname, not DATA_ROOT
+app.use(express.static(path.join(__dirname, "dist")));
+
+// Catch-all: hands all non-API routes to React Router
+// MUST use fs.readFileSync, NOT res.sendFile — res.sendFile breaks inside .asar
+app.get(/.*/, (req, res) => {
+  try {
+    const html = fs.readFileSync(
+      path.join(__dirname, "dist", "index.html"),
+      "utf8",
+    );
+    res.send(html);
+  } catch (err) {
+    console.error("Failed to load React index.html:", err);
+    res.status(500).send("Error loading frontend.");
+  }
+});
+
+// ─── SERVER START ─────────────────────────────────────────────────────────────
 
 const PORT = 5000;
 server.listen(PORT, "0.0.0.0", () => {
@@ -1226,6 +1227,9 @@ server.listen(PORT, "0.0.0.0", () => {
     .flat()
     .find((i) => i.family === "IPv4" && !i.internal)?.address;
   console.log(
-    `\n🚀 KIESYS BACKEND ONLINE [ENTERPRISE RELATIONAL MODE]\nLocal: http://localhost:${PORT}\nNetwork: http://${address}:${PORT}\n`,
+    `\n🚀 KIESYS BACKEND ONLINE [ENTERPRISE RELATIONAL MODE]` +
+      `\nLocal:   http://localhost:${PORT}` +
+      `\nNetwork: http://${address}:${PORT}` +
+      `\nData:    ${DATA_ROOT}\n`,
   );
 });

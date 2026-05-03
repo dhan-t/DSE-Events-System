@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>KiESys Terminal Connect</title>
+    <style>
+      body {
+        background: #1c1c1e;
+        color: #fff;
+        font-family: "Roboto", sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        margin: 0;
+      }
+      .box {
+        background: #2c2c2e;
+        padding: 40px;
+        border-radius: 24px;
+        text-align: center;
+        width: 350px;
+      }
+      input {
+        width: 100%;
+        padding: 15px;
+        border-radius: 12px;
+        border: 1px solid #3a3a3c;
+        background: #1c1c1e;
+        color: #fff;
+        margin-bottom: 20px;
+        outline: none;
+        text-align: center;
+      }
+      button {
+        background: #f2bf02;
+        color: #1c1c1e;
+        border: none;
+        padding: 15px 30px;
+        border-radius: 12px;
+        font-weight: bold;
+        cursor: pointer;
+        width: 100%;
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <h2>Terminal Setup</h2>
+      <p style="color: #a8a8a8; font-size: 12px; margin-bottom: 20px">
+        Enter the Master Laptop IP or Hostname
+      </p>
+      <input
+        type="text"
+        id="ipInput"
+        value="e.g., 192.168.1.15"
+        placeholder="e.g., 192.168.1.15"
+      />
+      <button onclick="connect()">Connect to Network</button>
+    </div>
+
+    <script>
+      function connect() {
+        const ip = document.getElementById("ipInput").value.trim();
+        if (ip) {
+          // Save the master IP for the frontend to use
+          localStorage.setItem("masterUrl", `http://${ip}:5000`);
+          // Redirect to the Terminal Machine page (not the old /register page!)
+          window.location.href = `http://${ip}:5173/machine`;
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Sun, Moon } from "lucide-react";
 import Landing from "./pages/Landing";
 import Admin from "./pages/Admin";
@@ -11,6 +11,7 @@ import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
 import EventDashboard from "./pages/EventDashboard";
 import AdminSetup from "./pages/AdminSetup";
+import TerminalSetup from "./pages/TerminalSetup";
 
 function App() {
   const [isLight, setIsLight] = useState(false);
@@ -22,7 +23,7 @@ function App() {
 
   return (
     <div className="min-h-screen selection:bg-ky-accent selection:text-ky-text bg-ky-bg text-ky-text">
-      <BrowserRouter>
+      <HashRouter>
         {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
@@ -34,6 +35,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/terminal-setup" element={<TerminalSetup />} />
           <Route path="/machine" element={<Machine />} />
           <Route path="/createadmin" element={<CreateAdmin />} />
           <Route path="/resetpass" element={<ResetPass />} />
@@ -43,7 +45,7 @@ function App() {
           <Route path="/admin/setup" element={<AdminSetup />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
+      </HashRouter>
     </div>
   );
 }

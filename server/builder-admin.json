@@ -1,0 +1,14 @@
+{
+  "productName": "KiESys Admin Master",
+  "appId": "com.kiesys.admin",
+  "extraMetadata": {
+    "main": "main-admin.js"
+  },
+  "files": ["**/*", "dist/**/*"],
+  "win": { "target": "nsis" },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true
+  }
+}

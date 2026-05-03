@@ -35,5 +35,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-*.db
+dist/
+out/
 *.exe
+*.db
+win-unpacked/

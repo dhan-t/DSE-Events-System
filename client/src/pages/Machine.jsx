@@ -8,6 +8,9 @@ import RegistrationForm from "../components/registration/RegistrationForm";
 const Machine = () => {
   const socketRef = useRef(null);
 
+  // 🌐 DYNAMIC MASTER URL (from terminal-connect.html setup, or fallback to config)
+  const masterUrl = localStorage.getItem("masterUrl") || SERVER_URL;
+
   // Terminal State
   const [nickname, setNickname] = useState("");
   const [isJoined, setIsJoined] = useState(false);
@@ -20,10 +23,10 @@ const Machine = () => {
   });
 
   useEffect(() => {
-    socketRef.current = io(SOCKET_URL);
+    socketRef.current = io(masterUrl);
 
     // 🔍 Sync current state and Event Name on mount
-    fetch(`${SERVER_URL}/api/admin/current-state`)
+    fetch(`${masterUrl}/api/admin/current-state`)
       .then((res) => res.json())
       .then((data) => {
         setEventInfo({
@@ -41,7 +44,7 @@ const Machine = () => {
     return () => {
       socketRef.current?.disconnect();
     };
-  }, []);
+  }, [masterUrl]);
 
   const handleJoin = () => {
     if (!nickname) return alert("Please enter a workstation identifier.");
@@ -53,13 +56,13 @@ const Machine = () => {
 
   const handleSearch = async (query) => {
     const res = await fetch(
-      `${SERVER_URL}/api/guests/search?q=${encodeURIComponent(query)}`,
+      `${masterUrl}/api/guests/search?q=${encodeURIComponent(query)}`,
     );
     return await res.json();
   };
 
   const handleComplete = async (formData) => {
-    const res = await fetch(`${SERVER_URL}/api/register`, {
+    const res = await fetch(`${masterUrl}/api/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

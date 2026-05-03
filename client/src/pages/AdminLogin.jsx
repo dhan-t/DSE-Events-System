@@ -1,13 +1,29 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Lock, User, Loader2 } from "lucide-react";
 import { SERVER_URL } from "../config/server";
+import CreateAdmin from "./CreateAdmin";
 
 const AdminLogin = () => {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // ─── SETUP GUARD: CHECK IF ANY ADMINS EXIST ─────────────
+  useEffect(() => {
+    fetch(`${SERVER_URL}/api/admin/check-setup`)
+      .then((res) => res.json())
+      .then((data) => {
+        // If the database has 0 admins, force them to the creation page
+        if (data.isSetup === false) {
+          // Note: Make sure this matches your actual route for account creation!
+          navigate("/CreateAdmin");
+        }
+      })
+      .catch((err) => console.error("Setup check failed:", err));
+  }, [navigate]);
+  // ────────────────────────────────────────────────────────
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -56,22 +72,34 @@ const AdminLogin = () => {
         {/* AUTH FORM */}
         <form onSubmit={handleLogin} className="space-y-5">
           <div className="relative">
-            <User className="absolute left-4 top-4 text-ky-muted" size={18} />
+            {/* ADDED: pointer-events-none so clicks pass straight through the icon */}
+            <User
+              className="absolute left-4 top-4 text-ky-muted pointer-events-none"
+              size={18}
+            />
             <input
               type="text"
               required
               placeholder="Username"
+              // ADDED: style to prevent Electron drag interference
+              style={{ WebkitAppRegion: "no-drag" }}
               className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
               onChange={(e) => setUsername(e.target.value)}
             />
           </div>
 
           <div className="relative">
-            <Lock className="absolute left-4 top-4 text-ky-muted" size={18} />
+            {/* ADDED: pointer-events-none */}
+            <Lock
+              className="absolute left-4 top-4 text-ky-muted pointer-events-none"
+              size={18}
+            />
             <input
               type="password"
               required
               placeholder="Password"
+              // ADDED: style to prevent Electron drag interference
+              style={{ WebkitAppRegion: "no-drag" }}
               className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
               onChange={(e) => setPassword(e.target.value)}
             />

@@ -1,9 +1,23 @@
 /**
  * Dynamic Server Configuration
  * Uses current domain/IP to ensure slave laptops connect to the correct server
+ * Handles both web and desktop (file://) environments
  */
 
 const getServerUrl = () => {
+  // For Terminal/Desktop apps running via file:// protocol
+  // The masterUrl should be in localStorage (set by TerminalSetup component)
+  if (typeof window !== "undefined" && window.location.protocol === "file:") {
+    const masterUrl = localStorage.getItem("masterUrl");
+    if (masterUrl) {
+      console.log(`🌐 Using Terminal Master URL: ${masterUrl}`);
+      return masterUrl;
+    }
+    // Fallback - should not reach here if TerminalSetup worked correctly
+    console.warn("⚠️ No masterUrl found in localStorage for file:// protocol");
+    return "http://localhost:5000";
+  }
+
   // In development, allow override via environment variable
   if (import.meta.env.VITE_SERVER_URL) {
     return import.meta.env.VITE_SERVER_URL;
