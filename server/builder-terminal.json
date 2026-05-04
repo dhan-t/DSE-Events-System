@@ -1,6 +1,6 @@
 {
-  "productName": "KiESys Helper Terminal",
-  "appId": "com.kiesys.terminal",
+  "productName": "DSE Events System Helper Terminal",
+  "appId": "com.dsees.terminal",
   "extraMetadata": {
     "main": "main-terminal.js"
   },

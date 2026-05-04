@@ -11,80 +11,87 @@
   --color-ky-button-primary: var(--color-button-primary);
   --color-ky-button-secondary: var(--color-button-secondary);
 }
+
 :root {
-  /* Kiesys Corporate Dark Mode */
-  --color-bg: #1c1c1e;
-  --color-surface: #2c2c2e;
-  --color-surface-hover: #3a3a3c;
+  /* Material Dark Mode - Deep Olive / Night Sage */
+  --color-bg: #1a1c19; /* Neutral 10 with a slight green tint */
+  --color-surface: #232723; /* Elevated surface, soft dark olive */
+  --color-surface-hover: #2e332e;
 
-  /* Corporate Accent - Grayscale (Light for Dark Mode) */
-  --color-accent: #ffffff;
-  --color-accent-hover: #e5e5e5;
-  --color-accent-muted: #a3a3a3;
+  /* Corporate Accent - Muted Mint */
+  --color-accent: #a3cfa3; /* Soft pastel green for icons/active states */
+  --color-accent-hover: #bdf0bc;
+  --color-accent-muted: #4a574a;
 
-  /* Button Colors */
-  --color-button-primary: #f2bf02;
-  --color-button-primary-hover: #e0b000;
-  --color-button-secondary: #5d9147;
-  --color-button-secondary-hover: #4f7a3b;
+  /* Button Colors (Cohesive monochromatic green scale) */
+  --color-button-primary: #8bc38c; /* Primary 80 - Easy to read on dark */
+  --color-button-primary-hover: #a3dca3; /* Primary 90 */
+  --color-button-secondary: #3e4d3e; /* Secondary Container - Deep olive */
+  --color-button-secondary-hover: #4a5c4a;
 
-  /* Text Colors */
-  --color-text-base: #ffffff;
-  --color-text-muted: #a8a8a8;
+  /* Text Colors - Stepped down, tinted with green/grey */
+  --color-text-base: #e2e3e1; /* Neutral 90 - Off-white with green undertone */
+  --color-text-muted: #9fa39f; /* Neutral Variant 60 */
 
   /* Borders & Separators */
-  --color-border: #3a3a3c;
-  --color-border-subtle: #2c2c2e;
+  --color-border: #3e453e; /* Neutral Variant 30 */
+  --color-border-subtle: #2c302c;
+
+  color-scheme: dark;
 }
 
 :root.light-mode {
-  /* Kiesys Corporate Light Mode */
-  --color-bg: #fdfdfd;
-  --color-surface: #f4f4f4;
-  --color-surface-hover: #e5e5e5;
+  /* Material Light Mode - Soft Light Sage */
+  --color-bg: #f5f8f5; /* Neutral 95 - Very soft, cool mint/grey background */
+  --color-surface: #ffffff; /* Pure white cards pop beautifully against the tinted background */
+  --color-surface-hover: #eaefea; /* Soft sage hover */
 
-  /* Corporate Accent - Grayscale (Dark for Light Mode) */
-  --color-accent: #171717;
-  --color-accent-hover: #333333;
-  --color-accent-muted: #737373;
+  /* Corporate Accent - Deep Forest Green */
+  --color-accent: #2d4d2e; /* Primary 30 - Strong, grounded green */
+  --color-accent-hover: #1e361f;
+  --color-accent-muted: #717d71;
 
   /* Button Colors */
-  --color-button-primary: #f2bf02;
-  --color-button-primary-hover: #e0b000;
-  --color-button-secondary: #5d9147;
-  --color-button-secondary-hover: #4f7a3b;
+  --color-button-primary: #4a7c4c; /* Primary 40 - Solid, toned-down botanical green */
+  --color-button-primary-hover: #3b633d;
+  --color-button-secondary: #d1ebd2; /* Primary Container - Soft light green */
+  --color-button-secondary-hover: #bcebc0;
 
   /* Text Colors */
-  --color-text-base: #171717;
-  --color-text-muted: #5a5a5a;
+  --color-text-base: #1a1c1a; /* Neutral 10 - Almost black with a green tint */
+  --color-text-muted: #515451; /* Neutral Variant 30 */
 
   /* Borders & Separators */
-  --color-border: #e5e5e5;
-  --color-border-subtle: #f4f4f4;
+  --color-border: #d3d8d3; /* Neutral Variant 80 */
+  --color-border-subtle: #e5eaea;
+
+  color-scheme: light;
 }
 
 body {
   background-color: var(--color-bg);
   color: var(--color-text-base);
   font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
   transition:
-    background-color 0.3s ease,
-    color 0.3s ease;
+    background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Chart Tooltips */
+/* Chart Tooltips - Updated to match the new green theme */
 .registration-tooltip .recharts-default-tooltip {
-  background-color: var(--color-surface);
-  border-radius: 12px;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-base);
+  background-color: var(--color-surface) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--color-border) !important;
+  color: var(--color-text-base) !important;
   font-size: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
 }
 
 .registration-tooltip .recharts-tooltip-item,
 .registration-tooltip .recharts-tooltip-item-name,
 .registration-tooltip .recharts-tooltip-item-value {
-  color: var(--color-button-primary);
+  color: var(--color-button-primary) !important;
+  font-weight: 600;
 }

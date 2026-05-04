@@ -13,11 +13,174 @@ import {
   MonitorOff,
 } from "lucide-react";
 import { SERVER_URL, SOCKET_URL } from "../config/server";
-import LiveRegistrationTable from "./LiveRegistrationTable"; // Ensure this path is correct
+import LiveRegistrationTable from "./LiveRegistrationTable";
 
+// ─── Animation & Font Config ──────────────────────────────────────────────────
+const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const smooth = "cubic-bezier(0.4, 0, 0.2, 1)";
+const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+
+const t = {
+  displayMd: {
+    ...f,
+    fontSize: 36,
+    fontWeight: 900,
+    lineHeight: "40px",
+    textTransform: "uppercase",
+    letterSpacing: "-0.5px",
+  },
+  headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
+  titleMd: { ...f, fontSize: 16, fontWeight: 500, lineHeight: "24px" },
+  bodySm: { ...f, fontSize: 12, fontWeight: 400, lineHeight: "16px" },
+  labelLg: { ...f, fontSize: 14, fontWeight: 600, lineHeight: "20px" },
+  labelSm: {
+    ...f,
+    fontSize: 11,
+    fontWeight: 700,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+    textTransform: "uppercase",
+  },
+};
+
+// ─── Reusable M3 UI Components ────────────────────────────────────────────────
+const Card = ({ children, style = {} }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      borderRadius: 24,
+      boxShadow: "0 4px 16px rgba(0,0,0,0.05)",
+      display: "flex",
+      flexDirection: "column",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+const ActionBtn = ({
+  onClick,
+  children,
+  variant = "surface",
+  disabled = false,
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPressed, setIsPressed] = useState(false);
+
+  let bg = "var(--color-surface)";
+  let border = "1px solid var(--color-border)";
+  let textCol = "var(--color-text)";
+
+  if (variant === "primary") {
+    bg = "var(--color-button-primary)";
+    border = "1px solid transparent";
+    textCol = "var(--color-bg)";
+  } else if (variant === "danger") {
+    bg = "rgba(239, 68, 68, 0.1)";
+    border = "1px solid rgba(239, 68, 68, 0.5)";
+    textCol = "#ef4444";
+  }
+
+  if (isHovered && !disabled) {
+    if (variant === "surface") {
+      bg = "var(--color-surface-hover)";
+      textCol = "var(--color-accent)";
+      border = "1px solid var(--color-accent)";
+    } else if (variant === "danger") bg = "rgba(239, 68, 68, 0.2)";
+    else if (variant === "primary") bg = "var(--color-button-primary-hover)";
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setIsPressed(false);
+      }}
+      onMouseDown={() => setIsPressed(true)}
+      onMouseUp={() => setIsPressed(false)}
+      style={{
+        padding: "10px 20px",
+        borderRadius: 100,
+        backgroundColor: bg,
+        border,
+        color: textCol,
+        cursor: disabled ? "not-allowed" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        opacity: disabled ? 0.5 : 1,
+        transform: isPressed && !disabled ? "scale(0.96)" : "scale(1)",
+        transition: `all 0.2s ${smooth}`,
+        ...t.labelLg,
+      }}
+    >
+      {children}
+    </button>
+  );
+};
+
+const MetricCard = ({ icon, label, value, color, mono, delay = "0s" }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--color-surface)",
+        border: "1px solid var(--color-border)",
+        padding: "20px",
+        borderRadius: 20,
+        display: "flex",
+        alignItems: "center",
+        gap: 16,
+        boxShadow: "0 4px 16px rgba(0,0,0,0.02)",
+        opacity: mounted ? 1 : 0,
+        transform: mounted ? "translateY(0)" : "translateY(20px)",
+        transition: `all 0.5s ${spring} ${delay}`,
+      }}
+    >
+      <div
+        style={{
+          padding: "14px",
+          borderRadius: 14,
+          backgroundColor: "var(--color-bg)",
+          border: "1px solid var(--color-border)",
+          color,
+          display: "flex",
+        }}
+      >
+        {icon}
+      </div>
+      <div>
+        <p
+          style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 4 }}
+        >
+          {label}
+        </p>
+        <p
+          style={{
+            ...t.headlineSm,
+            color: "var(--color-text)",
+            fontFamily: mono ? "monospace" : f.fontFamily,
+          }}
+        >
+          {value}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Component ───────────────────────────────────────────────────────────
 const LiveOperations = () => {
   const navigate = useNavigate();
   const socketRef = useRef(null);
+  const [mounted, setMounted] = useState(false);
   const [registrations, setRegistrations] = useState([]);
   const [machineHistory, setMachineHistory] = useState([]);
   const [currentEvent, setCurrentEvent] = useState({
@@ -32,6 +195,8 @@ const LiveOperations = () => {
     proxies: 0,
   });
   const [endingEvent, setEndingEvent] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!localStorage.getItem("adminUser")) navigate("/admin");
@@ -74,14 +239,11 @@ const LiveOperations = () => {
     };
   }, [navigate]);
 
-  // 🎯 WORKSTATION LOGIC: Extract only the unique, most recent state of each machine
   const currentWorkstations = useMemo(() => {
     const uniqueStations = new Map();
-    // Assuming backend sends DESC (newest first). First time we see an ID is its current state.
     machineHistory.forEach((log) => {
-      if (!uniqueStations.has(log.stationId)) {
+      if (!uniqueStations.has(log.stationId))
         uniqueStations.set(log.stationId, log);
-      }
     });
     return Array.from(uniqueStations.values());
   }, [machineHistory]);
@@ -114,111 +276,190 @@ const LiveOperations = () => {
   };
 
   return (
+    // 100vh height lock. Overflow hidden forces scroll onto the flex children.
     <div
-      style={{ fontFamily: "'Roboto', sans-serif" }}
-      className="min-h-screen bg-ky-bg p-8 text-ky-text"
+      style={{
+        height: "100vh",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        backgroundColor: "var(--color-bg)",
+        padding: "24px 32px",
+        boxSizing: "border-box",
+        ...f,
+      }}
     >
-      {/* ROW 1: HEADER & ACTIONS */}
-      <div className="flex justify-between items-end mb-8">
+      {/* ROW 1: HEADER & ACTIONS (Fixed Height) */}
+      <div
+        style={{
+          flexShrink: 0,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          marginBottom: 24,
+          opacity: mounted ? 1 : 0,
+          transform: mounted ? "translateY(0)" : "translateY(-20px)",
+          transition: `all 0.6s ${spring}`,
+        }}
+      >
         <div>
-          <div className="flex items-center gap-3 mb-2">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 6,
+            }}
+          >
             <span
-              className={`px-3 py-1 border text-[11px] font-black uppercase tracking-widest rounded-full 
-              ${currentEvent.status === "active" ? "bg-red-500/10 border-red-500/50 text-red-500 animate-pulse" : "bg-ky-bg border-ky-border text-ky-muted"}`}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 100,
+                ...t.labelSm,
+                border:
+                  currentEvent.status === "active"
+                    ? "1px solid rgba(239, 68, 68, 0.5)"
+                    : "1px solid var(--color-border)",
+                backgroundColor:
+                  currentEvent.status === "active"
+                    ? "rgba(239, 68, 68, 0.1)"
+                    : "var(--color-surface)",
+                color:
+                  currentEvent.status === "active"
+                    ? "#ef4444"
+                    : "var(--color-muted)",
+                animation:
+                  currentEvent.status === "active"
+                    ? "pulse 2s infinite"
+                    : "none",
+              }}
             >
               {currentEvent.status === "active"
                 ? "Live Operations"
                 : "System Standby"}
             </span>
-            <p className="text-ky-muted text-[11px] font-bold uppercase tracking-widest">
+            <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
               {currentEvent.date || "NO DATE"}
             </p>
           </div>
-          <h1 className="text-4xl font-black uppercase tracking-tight">
+          <h1 style={{ ...t.displayMd, color: "var(--color-text)" }}>
             {currentEvent.name || "AWAITING INITIALIZATION"}
           </h1>
         </div>
 
-        <div className="flex gap-4">
-          <button
-            onClick={() => navigate("/admin/hub")}
-            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-ky-button-primary transition-all flex items-center gap-2 text-sm"
-          >
-            <ShieldCheck size={18} /> System Hub
-          </button>
+        <div style={{ display: "flex", gap: 12 }}>
+          <ActionBtn onClick={() => navigate("/admin/hub")}>
+            <ShieldCheck size={16} /> System Hub
+          </ActionBtn>
           {currentEvent.status === "waiting" && (
-            <button
-              onClick={handleStartEvent}
-              className="px-6 py-3 bg-ky-button-primary text-white font-bold rounded-xl shadow-lg hover:scale-105 transition-all flex items-center gap-2 text-sm"
-            >
-              <Play size={18} fill="currentColor" /> Launch Event
-            </button>
+            <ActionBtn onClick={handleStartEvent} variant="primary">
+              <Play size={16} fill="currentColor" /> Launch
+            </ActionBtn>
           )}
           {currentEvent.status === "active" && (
-            <button
+            <ActionBtn
               onClick={handleEndEvent}
               disabled={endingEvent}
-              className="px-6 py-3 bg-red-500/10 border border-red-500/50 text-red-500 font-bold rounded-xl hover:bg-red-500/20 transition-all flex items-center gap-2 text-sm disabled:opacity-50"
+              variant="danger"
             >
-              <Power size={18} /> End Event
-            </button>
+              <Power size={16} /> End Event
+            </ActionBtn>
           )}
         </div>
       </div>
 
-      {/* ROW 2: 4 DASHBOARD METRICS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      {/* ROW 2: 4 DASHBOARD METRICS (Fixed Height) */}
+      <div
+        style={{
+          flexShrink: 0,
+          display: "grid",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          gap: 24,
+          marginBottom: 24,
+        }}
+      >
         <MetricCard
           icon={<Users size={24} />}
           label="Current Attendees"
           value={stats.attendees}
-          color="text-blue-500"
+          color="#3b82f6"
+          delay="0s"
         />
         <MetricCard
           icon={<Activity size={24} />}
           label="Completion Rate"
           value={`${stats.percentQuota}%`}
-          color="text-green-500"
+          color="#22c55e"
+          delay="0.1s"
         />
         <MetricCard
           icon={<UserCheck size={24} />}
           label="Authorized Claims"
           value={stats.proxies}
-          color="text-amber-500"
+          color="#f59e0b"
+          delay="0.2s"
         />
         <MetricCard
           icon={<Clock size={24} />}
           label="Event Uptime"
           value={stats.uptime}
+          color="var(--color-text)"
           mono
-          color="text-ky-text"
+          delay="0.3s"
         />
       </div>
 
-      {/* ROW 3: 70/30 SPLIT (LIVE FEED / WORKSTATIONS) */}
-      <div className="grid grid-cols-1 lg:grid-cols-10 gap-8">
+      {/* ROW 3: 70/30 SPLIT (Flex 1 fills remaining space, minHeight 0 allows children to scroll) */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          gap: 24,
+          opacity: mounted ? 1 : 0,
+          transform: mounted ? "translateY(0)" : "translateY(30px)",
+          transition: `all 0.7s ${spring} 0.4s`,
+        }}
+      >
         {/* 70% - Live Attendance Feed */}
-        <div className="lg:col-span-7 bg-ky-surface border border-ky-border rounded-2xl overflow-hidden flex flex-col h-[600px]">
-          <div className="p-5 border-b border-ky-border bg-ky-bg/40 flex justify-between items-center">
-            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
-              Live Attendance Feed
-            </h3>
-          </div>
-          <div className="flex-1 overflow-auto">
-            <LiveRegistrationTable registrations={registrations} />
-          </div>
-        </div>
+        <Card style={{ flex: 7, padding: 0, overflow: "hidden" }}>
+          {/* LiveRegistrationTable handles its own internal height/scroll! */}
+          <LiveRegistrationTable registrations={registrations} />
+        </Card>
 
-        {/* 30% - Workstations */}
-        <div className="lg:col-span-3 bg-ky-surface border border-ky-border rounded-2xl flex flex-col h-[600px]">
-          <div className="p-5 border-b border-ky-border bg-ky-bg/40">
-            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
+        {/* 30% - Active Workstations */}
+        <Card style={{ flex: 3, padding: 0, overflow: "hidden" }}>
+          <div
+            style={{
+              padding: "16px 20px",
+              borderBottom: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-bg)",
+              flexShrink: 0,
+            }}
+          >
+            <h3 style={{ ...t.labelSm, color: "var(--color-text)" }}>
               Active Workstations
             </h3>
           </div>
-          <div className="p-5 overflow-y-auto space-y-3 flex-1">
+          <div
+            style={{
+              flex: 1,
+              overflowY: "auto",
+              padding: 20,
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
             {currentWorkstations.length === 0 ? (
-              <p className="text-center text-sm text-ky-muted mt-10">
+              <p
+                style={{
+                  ...t.bodySm,
+                  color: "var(--color-muted)",
+                  textAlign: "center",
+                  marginTop: 40,
+                }}
+              >
                 No terminals connected.
               </p>
             ) : (
@@ -227,10 +468,26 @@ const LiveOperations = () => {
                 return (
                   <div
                     key={idx}
-                    className="p-4 bg-ky-bg border border-ky-border rounded-xl flex items-center gap-4"
+                    style={{
+                      padding: 16,
+                      backgroundColor: "var(--color-bg)",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: 16,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 16,
+                      transition: `transform 0.3s ${spring}`,
+                    }}
                   >
                     <div
-                      className={`p-2 rounded-lg ${isConnected ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}
+                      style={{
+                        padding: 8,
+                        borderRadius: 10,
+                        backgroundColor: isConnected
+                          ? "rgba(34, 197, 94, 0.1)"
+                          : "rgba(239, 68, 68, 0.1)",
+                        color: isConnected ? "#22c55e" : "#ef4444",
+                      }}
                     >
                       {isConnected ? (
                         <MonitorSmartphone size={20} />
@@ -238,50 +495,37 @@ const LiveOperations = () => {
                         <MonitorOff size={20} />
                       )}
                     </div>
-                    <div className="flex-1 truncate">
-                      <p className="font-bold text-sm text-ky-text">
+                    <div style={{ flex: 1, overflow: "hidden" }}>
+                      <p
+                        style={{
+                          ...t.titleMd,
+                          color: "var(--color-text)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {m.stationId}
                       </p>
-                      <p className="text-[10px] text-ky-muted font-mono">
+                      <p
+                        style={{
+                          ...t.bodySm,
+                          color: "var(--color-muted)",
+                          fontFamily: "monospace",
+                        }}
+                      >
                         {m.ip} • {m.nickname || "Unknown"}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                      {isConnected ? (
-                        <span className="text-green-500">Online</span>
-                      ) : (
-                        <span className="text-red-500">Offline</span>
-                      )}
-                    </span>
                   </div>
                 );
               })
             )}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );
 };
-
-const MetricCard = ({ icon, label, value, color, mono }) => (
-  <div className="bg-ky-surface border border-ky-border p-6 rounded-2xl flex items-center gap-5">
-    <div
-      className={`p-4 rounded-xl bg-ky-bg border border-ky-border/50 ${color}`}
-    >
-      {icon}
-    </div>
-    <div>
-      <p className="text-[10px] font-black text-ky-muted uppercase tracking-widest mb-1">
-        {label}
-      </p>
-      <p
-        className={`text-2xl font-black ${mono ? "font-mono" : ""} text-ky-text`}
-      >
-        {value}
-      </p>
-    </div>
-  </div>
-);
 
 export default LiveOperations;

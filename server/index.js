@@ -15,12 +15,12 @@ const autoTable =
 const { exec } = require("child_process");
 
 // ─── 1. DATA ROOT ─────────────────────────────────────────────────────────────
-// Everything lives in ~/Documents/KiESys — writable on any Windows machine,
+// Everything lives in ~/Documents/DSE EVENTS SYSTEM — writable on any Windows machine,
 // fully outside the .asar bundle so Electron can read/write freely.
-const DATA_ROOT = path.join(os.homedir(), "Documents", "KiESys");
+const DATA_ROOT = path.join(os.homedir(), "Documents", "DSE EVENTS SYSTEM");
 const ASSETS_ROOT = path.join(DATA_ROOT, "events");
 const UPLOADS_DIR = path.join(DATA_ROOT, "uploads");
-const DB_PATH = path.join(DATA_ROOT, "eventfie.db");
+const DB_PATH = path.join(DATA_ROOT, "dsees.db");
 
 // Create folder structure on startup if it doesn't exist yet
 [DATA_ROOT, ASSETS_ROOT, UPLOADS_DIR].forEach((dir) => {
@@ -226,6 +226,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 app.use((req, res, next) => {
   console.log(
@@ -348,7 +349,24 @@ app.get("/api/guests/search", (req, res) => {
 });
 
 app.get("/api/admin/registrations", (req, res) => {
-  res.json(db.prepare("SELECT * FROM guests").all());
+  const currentSessionPath =
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1";
+  const currentSessionNum = currentSessionPath.replace("session_", "");
+
+  // JOIN guests with attendance_logs to get the regTime for the table
+  const data = db
+    .prepare(
+      `
+    SELECT g.*, l.regTime, l.isAuthorizedClaim, l.representativeName 
+    FROM guests g
+    LEFT JOIN attendance_logs l ON g.clientId = l.clientId AND l.sessionNum = ?
+  `,
+    )
+    .all(currentSessionNum);
+
+  res.json(data);
 });
 
 app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
@@ -361,7 +379,7 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
 
     fs.copyFileSync(
       req.file.path,
-      path.join(eventFolder, "INITIAL_MASTERLIST.xlsx"),
+      path.join(eventFolder, "original_masterlist.xlsx"),
     );
     fs.writeFileSync(
       path.join(eventFolder, "meta.json"),
@@ -626,14 +644,14 @@ app.post("/api/admin/open-folder", (req, res) => {
 app.post("/api/admin/rerun-old-event", (req, res) => {
   const { eventName, allowNewRegistrations } = req.body;
   const eventFolder = path.join(ASSETS_ROOT, sanitizeFileName(eventName));
-  const initialPath = path.join(eventFolder, "INITIAL_MASTERLIST.xlsx");
+  const initialPath = path.join(eventFolder, "original_masterlist.xlsx");
   const registeredLogPath = path.join(
     eventFolder,
-    `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`,
+    `${sanitizeFileName(eventName)}_attendance-sheet.xlsx`,
   );
 
   if (!fs.existsSync(initialPath))
-    return res.status(404).json({ error: "Initial Masterlist missing." });
+    return res.status(404).json({ error: "Original Masterlist missing." });
 
   try {
     const folders = fs
@@ -772,18 +790,20 @@ app.post("/api/register", (req, res) => {
     const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
     const sigName = `${clientId}_${currentSessionPath}_sig.png`;
     const photoPath = `${eventSlug}/${currentSessionPath}/photos/${photoName}`;
-    const sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
+    let sigPath = null;
 
     if (photo && photo.includes("base64,"))
       fs.writeFileSync(
         path.join(photoDir, photoName),
         Buffer.from(photo.split(",")[1], "base64"),
       );
-    if (signature && signature.includes("base64,"))
+    if (signature && signature.includes("base64,")) {
+      sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
       fs.writeFileSync(
         path.join(sigDir, sigName),
         Buffer.from(signature.split(",")[1], "base64"),
       );
+    }
 
     const attendedSessions = existingGuest?.sessions_attended
       ? existingGuest.sessions_attended.split(",")
@@ -791,10 +811,7 @@ app.post("/api/register", (req, res) => {
     if (!attendedSessions.includes(currentSessionNum))
       attendedSessions.push(currentSessionNum);
     const newSessionHistory = attendedSessions.join(",");
-    const formattedTime = new Date()
-      .toISOString()
-      .replace("T", " ")
-      .split(".")[0];
+    const formattedTime = new Date().toISOString();
 
     db.transaction(() => {
       db.prepare(
@@ -836,10 +853,87 @@ app.post("/api/register", (req, res) => {
   }
 });
 
+app.delete("/api/admin/remove-registration", (req, res) => {
+  const identifier = req.body.id; // Could be the Client ID or the Employee ID
+
+  const currentSessionPath =
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1";
+  const currentSessionNum = currentSessionPath.replace("session_", "");
+
+  try {
+    // 1. Bulletproof ID Matcher: Find the guest's actual universal clientId first
+    const guest = db
+      .prepare(
+        "SELECT clientId, sessions_attended FROM guests WHERE clientId = ? OR id = ?",
+      )
+      .get(identifier, identifier);
+
+    if (!guest) {
+      return res
+        .status(404)
+        .json({ error: "Could not find this registration in the database." });
+    }
+
+    const actualClientId = guest.clientId;
+
+    // 2. Find the log to get the photo and signature file paths
+    const log = db
+      .prepare(
+        "SELECT * FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
+      )
+      .get(actualClientId, currentSessionNum);
+
+    if (log) {
+      // Delete the physical image files to save hard drive space
+      if (log.photoPath) {
+        const fullPhotoPath = path.join(ASSETS_ROOT, log.photoPath);
+        if (fs.existsSync(fullPhotoPath)) fs.unlinkSync(fullPhotoPath);
+      }
+      if (log.sigPath) {
+        const fullSigPath = path.join(ASSETS_ROOT, log.sigPath);
+        if (fs.existsSync(fullSigPath)) fs.unlinkSync(fullSigPath);
+      }
+    }
+
+    // 3. Perform the Database wipe in a safe transaction
+    db.transaction(() => {
+      // Wipe the log entry (This permanently removes them from the "Session_1" Excel sheet)
+      db.prepare(
+        "DELETE FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
+      ).run(actualClientId, currentSessionNum);
+
+      // Safely remove this specific session from their history
+      let sessions = guest.sessions_attended
+        ? guest.sessions_attended.split(",")
+        : [];
+      sessions = sessions.filter((s) => s !== currentSessionNum);
+      const newHistory = sessions.join(",");
+
+      // Unlock their account (attended = 0) so they can be registered again.
+      // (This changes their column in the "Master Overview" Excel sheet from YES back to NO)
+      db.prepare(
+        "UPDATE guests SET attended = 0, sessions_attended = ? WHERE clientId = ?",
+      ).run(newHistory, actualClientId);
+    })();
+
+    // 4. Ping the sockets so other admin laptops instantly remove it
+    io.emit("registration_removed", { clientId: actualClientId });
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("❌ Remove Registration Error:", err);
+    res
+      .status(500)
+      .json({ error: "Failed to remove registration completely." });
+  }
+});
+
 // ─── EXPORT ───────────────────────────────────────────────────────────────────
 
 app.get("/api/admin/export/xlsx", (req, res) => {
-  const eventName = getEventName() || "eventfie";
+  const eventName = getEventName() || "dsees";
   try {
     const logData = saveRegisteredLogToDisk(eventName);
     if (!logData)
@@ -1227,7 +1321,7 @@ server.listen(PORT, "0.0.0.0", () => {
     .flat()
     .find((i) => i.family === "IPv4" && !i.internal)?.address;
   console.log(
-    `\n🚀 KIESYS BACKEND ONLINE [ENTERPRISE RELATIONAL MODE]` +
+    `\n🚀 DSE EVENTS SYSTEM BACKEND ONLINE [ENTERPRISE RELATIONAL MODE]` +
       `\nLocal:   http://localhost:${PORT}` +
       `\nNetwork: http://${address}:${PORT}` +
       `\nData:    ${DATA_ROOT}\n`,

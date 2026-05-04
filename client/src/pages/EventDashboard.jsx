@@ -11,15 +11,171 @@ import {
   UserCheck,
   FolderOpen,
   Clock,
-  ShieldCheck,
-  Power,
   Play,
+  Power,
   MonitorSmartphone,
   MonitorOff,
 } from "lucide-react";
 import { SERVER_URL, SOCKET_URL } from "../config/server";
-import LiveRegistrationTable from "../components/admin/LiveRegistrationTable"; // Adjust path if needed
+import LiveRegistrationTable from "../components/admin/LiveRegistrationTable"; // Make sure this path matches
 
+// ─── Animation & Font Config ──────────────────────────────────────────────────
+const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const smooth = "cubic-bezier(0.4, 0, 0.2, 1)";
+const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+
+const t = {
+  displayMd: {
+    ...f,
+    fontSize: 36,
+    fontWeight: 900,
+    lineHeight: "40px",
+    textTransform: "uppercase",
+    tracking: "tight",
+  },
+  headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
+  titleMd: { ...f, fontSize: 16, fontWeight: 500, lineHeight: "24px" },
+  bodySm: { ...f, fontSize: 12, fontWeight: 400, lineHeight: "16px" },
+  labelLg: { ...f, fontSize: 14, fontWeight: 600, lineHeight: "20px" },
+  labelSm: {
+    ...f,
+    fontSize: 11,
+    fontWeight: 700,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+    textTransform: "uppercase",
+  },
+};
+
+// ─── Reusable UI Components ───────────────────────────────────────────────────
+const Card = ({ children, style = {} }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      borderRadius: 24,
+      boxShadow: "0 4px 16px rgba(0,0,0,0.05)",
+      display: "flex",
+      flexDirection: "column",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+const ActionBtn = ({
+  onClick,
+  children,
+  variant = "surface",
+  disabled = false,
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPressed, setIsPressed] = useState(false);
+
+  let bg = "var(--color-surface)";
+  let border = "1px solid var(--color-border)";
+  let textCol = "var(--color-text)";
+
+  if (variant === "primary") {
+    bg = "var(--color-button-primary)";
+    border = "1px solid transparent";
+    textCol = "var(--color-bg)";
+  } else if (variant === "danger") {
+    bg = "rgba(239, 68, 68, 0.1)";
+    border = "1px solid rgba(239, 68, 68, 0.5)";
+    textCol = "#ef4444";
+  } else if (variant === "success") {
+    bg = "rgba(34, 197, 94, 0.1)";
+    border = "1px solid rgba(34, 197, 94, 0.5)";
+    textCol = "#22c55e";
+  }
+
+  if (isHovered && !disabled) {
+    if (variant === "surface") {
+      bg = "var(--color-surface-hover)";
+      textCol = "var(--color-accent)";
+      border = "1px solid var(--color-accent)";
+    } else if (variant === "danger") bg = "rgba(239, 68, 68, 0.2)";
+    else if (variant === "success") bg = "rgba(34, 197, 94, 0.2)";
+    else if (variant === "primary") bg = "var(--color-button-primary-hover)";
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setIsPressed(false);
+      }}
+      onMouseDown={() => setIsPressed(true)}
+      onMouseUp={() => setIsPressed(false)}
+      style={{
+        padding: "10px 20px",
+        borderRadius: 100,
+        backgroundColor: bg,
+        border,
+        color: textCol,
+        cursor: disabled ? "not-allowed" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        opacity: disabled ? 0.5 : 1,
+        transform: isPressed && !disabled ? "scale(0.96)" : "scale(1)",
+        transition: `all 0.2s ${smooth}`,
+        ...t.labelLg,
+      }}
+    >
+      {children}
+    </button>
+  );
+};
+
+const MetricCard = ({ icon, label, value, color, mono }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      padding: "20px",
+      borderRadius: 20,
+      display: "flex",
+      alignItems: "center",
+      gap: 16,
+      boxShadow: "0 4px 16px rgba(0,0,0,0.02)",
+    }}
+  >
+    <div
+      style={{
+        padding: "14px",
+        borderRadius: 14,
+        backgroundColor: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
+        color,
+        display: "flex",
+      }}
+    >
+      {icon}
+    </div>
+    <div>
+      <p style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 4 }}>
+        {label}
+      </p>
+      <p
+        style={{
+          ...t.headlineSm,
+          color: "var(--color-text)",
+          fontFamily: mono ? "monospace" : f.fontFamily,
+        }}
+      >
+        {value}
+      </p>
+    </div>
+  </div>
+);
+
+// ─── Main Event Dashboard Component ───────────────────────────────────────────
 const EventDashboard = () => {
   const navigate = useNavigate();
   const socketRef = useRef(null);
@@ -42,7 +198,6 @@ const EventDashboard = () => {
     if (!localStorage.getItem("adminUser")) navigate("/admin");
     socketRef.current = io(SOCKET_URL);
 
-    // Fetch initial event state
     fetch(`${SERVER_URL}/api/admin/current-state`)
       .then((res) => res.json())
       .then((data) => {
@@ -51,24 +206,20 @@ const EventDashboard = () => {
           date: data.eventDate,
           status: data.eventStatus,
         });
-
         fetch(`${SERVER_URL}/api/admin/registrations`)
           .then((r) => r.json())
           .then((reg) => setRegistrations(reg.filter((u) => u.attended === 1)));
-
         fetch(`${SERVER_URL}/api/admin/machine-history`)
           .then((r) => r.json())
           .then((hist) => setMachineHistory(hist));
       });
 
-    // Start live metrics ticker
     const ticker = setInterval(() => {
       fetch(`${SERVER_URL}/api/admin/stats`)
         .then((r) => r.json())
         .then((s) => setStats(s));
     }, 2000);
 
-    // Socket Listeners
     socketRef.current.on("new_registration", (user) =>
       setRegistrations((prev) => [user, ...prev]),
     );
@@ -84,14 +235,11 @@ const EventDashboard = () => {
     };
   }, [navigate]);
 
-  // 🎯 WORKSTATION LOGIC: Filter to show only the latest state per Station ID
   const currentWorkstations = useMemo(() => {
     const uniqueStations = new Map();
-    // Assuming machineHistory is sorted newest first. The first occurrence is the current state.
     machineHistory.forEach((log) => {
-      if (!uniqueStations.has(log.stationId)) {
+      if (!uniqueStations.has(log.stationId))
         uniqueStations.set(log.stationId, log);
-      }
     });
     return Array.from(uniqueStations.values());
   }, [machineHistory]);
@@ -123,235 +271,286 @@ const EventDashboard = () => {
     }
   };
 
+  const handleRemoveRegistration = async (registrationId) => {
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/remove-registration`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: registrationId }),
+      });
+      if (res.ok)
+        setRegistrations((prev) =>
+          prev.filter(
+            (reg) =>
+              reg.id !== registrationId && reg.clientId !== registrationId,
+          ),
+        );
+      else alert((await res.json()).error || "Failed to remove registration.");
+    } catch (err) {
+      alert("Failed to remove registration.");
+    }
+  };
+
   const handleOpenFolder = async () => {
     try {
       const res = await fetch(`${SERVER_URL}/api/admin/open-folder`, {
         method: "POST",
       });
-      if (!res.ok) {
-        const error = await res.json();
-        alert(error.error || "Failed to open folder.");
-      }
+      if (!res.ok) alert((await res.json()).error || "Failed to open folder.");
     } catch (err) {
       alert("Network error. Could not contact server.");
     }
   };
 
-  const handleExportExcel = () => {
-    // A simple GET request opens perfectly in a new tab to trigger the download
+  const handleExportExcel = () =>
     window.open(`${SERVER_URL}/api/admin/export/xlsx`, "_blank");
-  };
 
   const handleGeneratePDF = async () => {
     try {
       const res = await fetch(`${SERVER_URL}/api/admin/generate-report`, {
         method: "POST",
       });
-
-      if (!res.ok) {
-        const errorData = await res.json();
-        alert(errorData.error || "Failed to generate report.");
-        return;
-      }
-
-      // Convert the binary response into a downloadable file
+      if (!res.ok)
+        return alert((await res.json()).error || "Failed to generate report.");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-
-      // Extract the filename from your backend's Content-Disposition header
-      const disposition = res.headers.get("Content-Disposition");
-      let filename = "Event_Report.pdf";
-      if (disposition && disposition.includes("filename=")) {
-        filename = disposition.split("filename=")[1].replace(/"/g, "");
-      }
-
-      link.setAttribute("download", filename);
+      link.setAttribute("download", "Event_Report.pdf");
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      console.error("PDF Download Error:", err);
       alert("Network error. Could not generate PDF report.");
     }
   };
 
   const handleRerunEvent = async () => {
-    // Optional: Use a simple browser confirm if you don't want to build a full UI modal here
     const allowNew = window.confirm(
-      "Do you want to allow NEW registrations during this rerun?\n\n(Click OK for Yes, Cancel for No. Previously registered guests are locked in either way.)",
+      "Allow NEW registrations during this rerun? (OK = Yes, Cancel = No)",
     );
-
     try {
       const res = await fetch(`${SERVER_URL}/api/admin/rerun-old-event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          eventName: currentEvent.name, // Ensure this matches your event state variable
+          eventName: currentEvent.name,
           allowNewRegistrations: allowNew,
         }),
       });
-
-      if (res.ok) {
-        // If your app uses WebSockets, this might auto-update.
-        // Otherwise, manually update the local state so the UI reflects the active status.
-        setCurrentEvent((prev) => ({ ...prev, status: "active" }));
-      } else {
-        const err = await res.json();
-        alert(err.error || "Failed to reactivate the event.");
-      }
+      if (res.ok) setCurrentEvent((prev) => ({ ...prev, status: "active" }));
+      else alert((await res.json()).error || "Failed to reactivate the event.");
     } catch (err) {
-      console.error("Error reactivating event:", err);
       alert("Server connection failed.");
     }
   };
+
   const handleBackToDashboard = () => {
-    window.location.href = "/admin/dashboard";
+    if (socketRef.current) socketRef.current.disconnect();
+    navigate("/admin/dashboard");
   };
 
   return (
+    // 100vh height lock. Overflow hidden forces scroll onto the flex children.
     <div
-      style={{ fontFamily: "'Roboto', sans-serif" }}
-      className="min-h-screen bg-ky-bg p-8 text-ky-text"
+      style={{
+        height: "100vh",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        backgroundColor: "var(--color-bg)",
+        padding: "24px 32px",
+        boxSizing: "border-box",
+        ...f,
+      }}
     >
-      {/* ROW 1: HEADER & ACTIONS */}
-      <div className="flex justify-between items-end mb-8">
+      {/* ROW 1: HEADER & ACTIONS (Fixed Height) */}
+      <div
+        style={{
+          flexShrink: 0,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          marginBottom: 24,
+        }}
+      >
         <div>
-          <div className="flex items-center gap-3 mb-2">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 6,
+            }}
+          >
             <span
-              className={`px-3 py-1 border text-[11px] font-black uppercase tracking-widest rounded-full 
-              ${currentEvent.status === "active" ? "bg-red-500/10 border-red-500/50 text-red-500 animate-pulse" : "bg-ky-bg border-ky-border text-ky-muted"}`}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 100,
+                ...t.labelSm,
+                border:
+                  currentEvent.status === "active"
+                    ? "1px solid rgba(239, 68, 68, 0.5)"
+                    : "1px solid var(--color-border)",
+                backgroundColor:
+                  currentEvent.status === "active"
+                    ? "rgba(239, 68, 68, 0.1)"
+                    : "var(--color-surface)",
+                color:
+                  currentEvent.status === "active"
+                    ? "#ef4444"
+                    : "var(--color-muted)",
+                animation:
+                  currentEvent.status === "active"
+                    ? "pulse 2s infinite"
+                    : "none",
+              }}
             >
-              {currentEvent.status === "active"
-                ? "Live Operations"
-                : "System Standby"}
+              {currentEvent.status === "active" ? "Event Online" : "Offline"}
             </span>
-            <p className="text-ky-muted text-[11px] font-bold uppercase tracking-widest">
+            <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
               {currentEvent.date || "NO DATE"}
             </p>
           </div>
-          <h1 className="text-4xl font-black uppercase tracking-tight">
+          <h1 style={{ ...t.displayMd, color: "var(--color-text)" }}>
             {currentEvent.name || "AWAITING INITIALIZATION"}
           </h1>
         </div>
 
-        <div className="flex gap-4">
-          <button
-            onClick={handleExportExcel}
-            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-green-500 hover:border-green-500/50 hover:bg-green-500/10 transition-all flex items-center gap-2 text-sm"
-          >
-            <Sheet size={18} /> Attendance Sheet
-          </button>
-
-          <button
-            onClick={handleGeneratePDF}
-            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-blue-500 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all flex items-center gap-2 text-sm"
-          >
-            <FileText size={18} /> Generate Report
-          </button>
-
-          <button
-            onClick={handleOpenFolder}
-            className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-muted font-bold rounded-xl hover:text-ky-button-primary hover:border-ky-button-primary/50 hover:bg-ky-button-primary/10 transition-all flex items-center gap-2 text-sm"
-          >
-            <FolderOpen size={18} /> Open Folder
-          </button>
-
+        <div style={{ display: "flex", gap: 12 }}>
+          <ActionBtn onClick={handleExportExcel}>
+            <Sheet size={16} /> Attendance Sheet
+          </ActionBtn>
+          <ActionBtn onClick={handleGeneratePDF}>
+            <FileText size={16} /> Generate Report
+          </ActionBtn>
+          <ActionBtn onClick={handleOpenFolder}>
+            <FolderOpen size={16} /> Open File Explorer
+          </ActionBtn>
           {currentEvent.status === "waiting" && (
-            <button
-              onClick={handleStartEvent}
-              className="px-6 py-3 bg-ky-button-primary text-white font-bold rounded-xl shadow-lg hover:scale-105 transition-all flex items-center gap-2 text-sm"
-            >
-              <Play size={18} fill="currentColor" /> Launch Event
-            </button>
+            <ActionBtn onClick={handleStartEvent} variant="primary">
+              <Play size={16} fill="currentColor" /> Launch
+            </ActionBtn>
           )}
-
           {currentEvent.status === "active" && (
-            <button
+            <ActionBtn
               onClick={handleEndEvent}
               disabled={endingEvent}
-              className="px-6 py-3 bg-red-500/10 border border-red-500/50 text-red-500 font-bold rounded-xl hover:bg-red-500/20 transition-all flex items-center gap-2 text-sm disabled:opacity-50"
+              variant="danger"
             >
-              <Power size={18} /> End Event
-            </button>
+              <Power size={16} /> End Event
+            </ActionBtn>
           )}
-
-          {/* 👇 NEW: Pops up only when the event is ended */}
           {currentEvent.status === "ended" && (
             <>
-              <button
-                onClick={handleRerunEvent}
-                className="px-6 py-3 bg-green-500/10 border border-green-500/50 text-green-500 font-bold rounded-xl hover:bg-green-500/20 transition-all flex items-center gap-2 text-sm"
-              >
-                <RotateCcw size={18} /> Reactivate
-              </button>
-
-              <button
-                onClick={handleBackToDashboard}
-                className="px-6 py-3 bg-ky-surface border border-ky-border text-ky-text font-bold rounded-xl hover:text-ky-button-primary hover:border-ky-button-primary/50 transition-all flex items-center gap-2 text-sm"
-              >
-                <ArrowLeft size={18} /> Admin Dashboard
-              </button>
+              <ActionBtn onClick={handleRerunEvent} variant="success">
+                <RotateCcw size={16} /> Reactivate
+              </ActionBtn>
+              <ActionBtn onClick={handleBackToDashboard}>
+                <ArrowLeft size={16} /> Dashboard
+              </ActionBtn>
             </>
           )}
         </div>
       </div>
 
-      {/* ROW 2: 4 DASHBOARD METRICS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      {/* ROW 2: 4 DASHBOARD METRICS (Fixed Height) */}
+      <div
+        style={{
+          flexShrink: 0,
+          display: "grid",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          gap: 24,
+          marginBottom: 24,
+        }}
+      >
         <MetricCard
           icon={<Users size={24} />}
           label="Current Attendees"
           value={stats.attendees}
-          color="text-blue-500"
+          color="#3b82f6"
         />
         <MetricCard
           icon={<Activity size={24} />}
           label="Completion Rate"
           value={`${stats.percentQuota}%`}
-          color="text-green-500"
+          color="#22c55e"
         />
         <MetricCard
           icon={<UserCheck size={24} />}
           label="Authorized Claims"
           value={stats.proxies}
-          color="text-amber-500"
+          color="#f59e0b"
         />
         <MetricCard
           icon={<Clock size={24} />}
           label="Event Uptime"
           value={stats.uptime}
+          color="var(--color-text)"
           mono
-          color="text-ky-text"
         />
       </div>
 
-      {/* ROW 3: 70/30 SPLIT (LIVE FEED / WORKSTATIONS) */}
-      <div className="grid grid-cols-1 lg:grid-cols-10 gap-8">
+      {/* ROW 3: 70/30 SPLIT (Flex 1 fills remaining space, minHeight 0 allows children to scroll) */}
+      <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 24 }}>
         {/* 70% - Live Attendance Feed */}
-        <div className="lg:col-span-7 bg-ky-surface border border-ky-border rounded-2xl overflow-hidden flex flex-col h-[600px]">
-          <div className="p-5 border-b border-ky-border bg-ky-bg/40 flex justify-between items-center">
-            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
-              Live Attendance Feed
-            </h3>
-          </div>
-          <div className="flex-1 overflow-auto">
-            <LiveRegistrationTable registrations={registrations} />
-          </div>
-        </div>
+        <Card
+          style={{
+            flex: 7,
+            padding: 0,
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          {/* Component manages its own internal scroll! */}
+          <LiveRegistrationTable
+            registrations={registrations}
+            onRemove={handleRemoveRegistration}
+          />
+        </Card>
 
         {/* 30% - Active Workstations */}
-        <div className="lg:col-span-3 bg-ky-surface border border-ky-border rounded-2xl flex flex-col h-[600px]">
-          <div className="p-5 border-b border-ky-border bg-ky-bg/40">
-            <h3 className="text-xs font-black uppercase tracking-widest text-ky-muted">
+        <Card
+          style={{
+            flex: 3,
+            padding: 0,
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div
+            style={{
+              padding: "16px 20px",
+              borderBottom: "1px solid var(--color-border)",
+              flexShrink: 0,
+            }}
+          >
+            <h3 style={{ ...t.labelSm, color: "var(--color-text)" }}>
               Active Workstations
             </h3>
           </div>
-          <div className="p-5 overflow-y-auto space-y-3 flex-1">
+          <div
+            style={{
+              flex: 1,
+              overflowY: "auto",
+              padding: 20,
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
             {currentWorkstations.length === 0 ? (
-              <p className="text-center text-sm text-ky-muted mt-10">
+              <p
+                style={{
+                  ...t.bodySm,
+                  color: "var(--color-muted)",
+                  textAlign: "center",
+                  marginTop: 40,
+                }}
+              >
                 No terminals connected.
               </p>
             ) : (
@@ -360,10 +559,25 @@ const EventDashboard = () => {
                 return (
                   <div
                     key={idx}
-                    className="p-4 bg-ky-bg border border-ky-border rounded-xl flex items-center gap-4"
+                    style={{
+                      padding: 16,
+                      backgroundColor: "var(--color-bg)",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: 16,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 16,
+                    }}
                   >
                     <div
-                      className={`p-2 rounded-lg ${isConnected ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"}`}
+                      style={{
+                        padding: 8,
+                        borderRadius: 10,
+                        backgroundColor: isConnected
+                          ? "rgba(34, 197, 94, 0.1)"
+                          : "rgba(239, 68, 68, 0.1)",
+                        color: isConnected ? "#22c55e" : "#ef4444",
+                      }}
                     >
                       {isConnected ? (
                         <MonitorSmartphone size={20} />
@@ -371,51 +585,37 @@ const EventDashboard = () => {
                         <MonitorOff size={20} />
                       )}
                     </div>
-                    <div className="flex-1 truncate">
-                      <p className="font-bold text-sm text-ky-text">
+                    <div style={{ flex: 1, overflow: "hidden" }}>
+                      <p
+                        style={{
+                          ...t.titleMd,
+                          color: "var(--color-text)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {m.stationId}
                       </p>
-                      <p className="text-[10px] text-ky-muted font-mono">
+                      <p
+                        style={{
+                          ...t.bodySm,
+                          color: "var(--color-muted)",
+                          fontFamily: "monospace",
+                        }}
+                      >
                         {m.ip} • {m.nickname || "Unknown"}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                      {isConnected ? (
-                        <span className="text-green-500">Online</span>
-                      ) : (
-                        <span className="text-red-500">Offline</span>
-                      )}
-                    </span>
                   </div>
                 );
               })
             )}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );
 };
-
-// Reusable Metric Card Component
-const MetricCard = ({ icon, label, value, color, mono }) => (
-  <div className="bg-ky-surface border border-ky-border p-6 rounded-2xl flex items-center gap-5">
-    <div
-      className={`p-4 rounded-xl bg-ky-bg border border-ky-border/50 ${color}`}
-    >
-      {icon}
-    </div>
-    <div>
-      <p className="text-[10px] font-black text-ky-muted uppercase tracking-widest mb-1">
-        {label}
-      </p>
-      <p
-        className={`text-2xl font-black ${mono ? "font-mono" : ""} text-ky-text`}
-      >
-        {value}
-      </p>
-    </div>
-  </div>
-);
 
 export default EventDashboard;

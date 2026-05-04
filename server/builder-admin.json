@@ -1,6 +1,6 @@
 {
-  "productName": "KiESys Admin Master",
-  "appId": "com.kiesys.admin",
+  "productName": "DSE Events System Admin Master",
+  "appId": "com.dsees.admin",
   "extraMetadata": {
     "main": "main-admin.js"
   },

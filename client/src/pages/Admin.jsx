@@ -6,17 +6,14 @@ import {
   Activity,
   Monitor,
   CheckCircle2,
-  FileDown,
   FileText,
   Power,
   AlertTriangle,
   Upload,
   Plus,
   Play,
-  Calendar,
   Trash2,
-  LayoutDashboard,
-  Globe,
+  FileSpreadsheet,
   Loader2,
 } from "lucide-react";
 import {
@@ -31,9 +28,358 @@ import {
 import io from "socket.io-client";
 import { SERVER_URL, SOCKET_URL } from "../config/server";
 
+// ─── Animation & Font Config ──────────────────────────────────────────────────
+const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const smooth = "cubic-bezier(0.4, 0, 0.2, 1)";
+const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+
+const t = {
+  displayMd: {
+    ...f,
+    fontSize: 36,
+    fontWeight: 900,
+    lineHeight: "40px",
+    textTransform: "uppercase",
+    letterSpacing: "-0.5px",
+  },
+  headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
+  titleLg: { ...f, fontSize: 20, fontWeight: 600, lineHeight: "28px" },
+  titleMd: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 500,
+    lineHeight: "24px",
+    letterSpacing: "0.15px",
+  },
+  bodyLg: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 400,
+    lineHeight: "24px",
+    letterSpacing: "0.5px",
+  },
+  bodyMd: {
+    ...f,
+    fontSize: 14,
+    fontWeight: 400,
+    lineHeight: "20px",
+    letterSpacing: "0.25px",
+  },
+  labelLg: { ...f, fontSize: 14, fontWeight: 600, lineHeight: "20px" },
+  labelSm: {
+    ...f,
+    fontSize: 11,
+    fontWeight: 700,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+    textTransform: "uppercase",
+  },
+};
+
+// ─── Reusable M3 UI Components ────────────────────────────────────────────────
+const Card = ({ children, style = {}, padding = "32px" }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      borderRadius: 24,
+      padding,
+      boxShadow: "0 4px 16px rgba(0,0,0,0.05)",
+      display: "flex",
+      flexDirection: "column",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+const MetricCard = ({ icon: Icon, label, value, delay = "0s" }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--color-surface)",
+        border: "1px solid var(--color-border)",
+        padding: "24px",
+        borderRadius: 24,
+        display: "flex",
+        alignItems: "center",
+        gap: 20,
+        boxShadow: "0 4px 16px rgba(0,0,0,0.02)",
+        opacity: mounted ? 1 : 0,
+        transform: mounted ? "translateY(0)" : "translateY(20px)",
+        transition: `all 0.5s ${spring} ${delay}`,
+      }}
+    >
+      <div
+        style={{
+          padding: "16px",
+          borderRadius: 16,
+          backgroundColor: "var(--color-bg)",
+          border: "1px solid var(--color-border)",
+          color: "var(--color-accent)",
+          display: "flex",
+        }}
+      >
+        <Icon size={28} />
+      </div>
+      <div>
+        <p
+          style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 4 }}
+        >
+          {label}
+        </p>
+        <p style={{ ...t.headlineSm, color: "var(--color-text)" }}>{value}</p>
+      </div>
+    </div>
+  );
+};
+
+const FilledBtn = ({
+  onClick,
+  children,
+  disabled = false,
+  loading = false,
+  variant = "primary",
+  style = {},
+}) => {
+  const [isPressed, setIsPressed] = useState(false);
+  let bg =
+    variant === "primary"
+      ? "var(--color-accent)"
+      : variant === "danger"
+        ? "#ef4444"
+        : "var(--color-surface)";
+  let color = variant === "surface" ? "var(--color-text)" : "var(--color-bg)";
+  let border = variant === "surface" ? "1px solid var(--color-border)" : "none";
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled || loading}
+      onMouseDown={() => !disabled && setIsPressed(true)}
+      onMouseUp={() => setIsPressed(false)}
+      onMouseLeave={() => setIsPressed(false)}
+      style={{
+        width: "100%",
+        padding: "16px 24px",
+        borderRadius: 16,
+        border,
+        backgroundColor: disabled || loading ? "var(--color-border)" : bg,
+        color: disabled || loading ? "var(--color-muted)" : color,
+        cursor: disabled || loading ? "not-allowed" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        transform: isPressed ? "scale(0.98)" : "scale(1)",
+        boxShadow:
+          disabled || variant === "surface"
+            ? "none"
+            : "0 8px 24px rgba(0,0,0,0.15)",
+        transition: `all 0.3s ${spring}`,
+        ...t.labelLg,
+        ...style,
+      }}
+    >
+      {loading ? <Loader2 size={20} className="animate-spin" /> : children}
+    </button>
+  );
+};
+
+const ActionBtn = ({ icon: Icon, label, onClick, variant = "surface" }) => {
+  const [isHovered, setIsHovered] = useState(false);
+
+  let hoverBg =
+    variant === "danger" ? "rgba(239,68,68,0.1)" : "var(--color-surface-hover)";
+  let hoverColor = variant === "danger" ? "#ef4444" : "var(--color-accent)";
+  let hoverBorder = variant === "danger" ? "#ef4444" : "var(--color-accent)";
+
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      style={{
+        width: "100%",
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        padding: "16px 20px",
+        backgroundColor: isHovered ? hoverBg : "var(--color-bg)",
+        border: `1px solid ${isHovered ? hoverBorder : "var(--color-border)"}`,
+        color: isHovered ? hoverColor : "var(--color-text)",
+        borderRadius: 16,
+        cursor: "pointer",
+        transition: `all 0.3s ${spring}`,
+        ...t.labelLg,
+      }}
+    >
+      <Icon size={18} /> {label}
+    </button>
+  );
+};
+
+const M3Input = ({ label, value, onChange, placeholder, type = "text" }) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
+      <label
+        style={{ ...t.labelSm, color: "var(--color-muted)", marginLeft: 4 }}
+      >
+        {label}
+      </label>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          padding: "14px 16px",
+          borderRadius: 16,
+          backgroundColor: "var(--color-bg)",
+          border: `1.5px solid ${focused ? "var(--color-accent)" : "var(--color-border)"}`,
+          transition: `all 0.3s ${spring}`,
+        }}
+      >
+        <input
+          type={type}
+          value={value}
+          onChange={onChange}
+          placeholder={placeholder}
+          required
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{
+            background: "transparent",
+            border: "none",
+            outline: "none",
+            width: "100%",
+            ...t.bodyLg,
+            fontWeight: 500,
+            color: "var(--color-text)",
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+const FileUploadZone = ({ file, setFile }) => {
+  const [isHovered, setIsHovered] = useState(false);
+  return (
+    <div
+      style={{ position: "relative", width: "100%" }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <input
+        type="file"
+        accept=".xlsx, .xls"
+        required
+        onChange={(e) => setFile(e.target.files[0])}
+        style={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          opacity: 0,
+          cursor: "pointer",
+          zIndex: 10,
+        }}
+      />
+      <div
+        style={{
+          padding: "40px 24px",
+          borderRadius: 20,
+          border: `2px dashed ${file ? "var(--color-accent)" : isHovered ? "var(--color-muted)" : "var(--color-border)"}`,
+          backgroundColor: file
+            ? "rgba(var(--color-accent-rgb, 0,0,0), 0.05)"
+            : "var(--color-bg)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 16,
+          transform: isHovered && !file ? "scale(1.02)" : "scale(1)",
+          transition: `all 0.4s ${spring}`,
+        }}
+      >
+        {file ? (
+          <>
+            <div style={{ color: "#22c55e", transform: "scale(1.2)" }}>
+              <FileSpreadsheet size={40} />
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                {file.name}
+              </p>
+              <p style={{ ...t.labelSm, color: "#22c55e", marginTop: 4 }}>
+                Database Ready
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <UploadCloud
+              size={40}
+              style={{
+                color: isHovered ? "var(--color-accent)" : "var(--color-muted)",
+                transform: isHovered ? "translateY(-4px)" : "translateY(0)",
+                transition: `all 0.4s ${spring}`,
+              }}
+            />
+            <div style={{ textAlign: "center" }}>
+              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                Drop Masterlist (.xlsx) here
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ModalOverlay = ({ children }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 200,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(0,0,0,0.6)",
+        backdropFilter: "blur(4px)",
+        opacity: mounted ? 1 : 0,
+        transition: "opacity 0.3s ease",
+        padding: 24,
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: 420,
+          transform: mounted
+            ? "scale(1) translateY(0)"
+            : "scale(0.95) translateY(20px)",
+          transition: `all 0.5s ${spring}`,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Component ───────────────────────────────────────────────────────────
 const AdminPage = () => {
   // --- 1. STATE MANAGEMENT ---
-  const [isSyncing, setIsSyncing] = useState(true); // 👈 THE Mount-Sync gatekeeper
+  const [isSyncing, setIsSyncing] = useState(true);
   const [eventSettings, setEventSettings] = useState({
     eventName: "",
     eventDate: "",
@@ -51,23 +397,25 @@ const AdminPage = () => {
   const [chartData, setChartData] = useState([]);
   const [showEndModal, setShowEndModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   const [formName, setFormName] = useState("");
   const [formDate, setFormDate] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const socketRef = useRef(null);
 
-  // Auto-set event date to today
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD format
+    setMounted(true);
+  }, []);
+  useEffect(() => {
+    const today = new Date().toISOString().split("T")[0];
     setFormDate(today);
   }, []);
 
-  // --- 2. THE MOUNT-SYNC PATTERN ---
+  // --- 2. MOUNT SYNC ---
   useEffect(() => {
     const performMountSync = async () => {
       try {
-        // 1. Initialize socket FIRST
         socketRef.current = io(SOCKET_URL, {
           reconnection: true,
           reconnectionDelay: 1000,
@@ -75,23 +423,11 @@ const AdminPage = () => {
           reconnectionAttempts: 5,
         });
 
-        // 2. Set up socket listeners BEFORE any emissions
-        socketRef.current.on("connect", () => {
-          console.log("✅ Admin Socket Connected");
-        });
-
-        socketRef.current.on("new_registration", (newUser) => {
-          console.log("📝 New Registration:", newUser);
-          setAttendees((prev) => [newUser, ...prev]);
-        });
-
-        socketRef.current.on("update_machines", (data) => {
-          console.log("🔧 Machines Updated:", data);
-          setMachines(data);
-        });
-
+        socketRef.current.on("new_registration", (newUser) =>
+          setAttendees((prev) => [newUser, ...prev]),
+        );
+        socketRef.current.on("update_machines", (data) => setMachines(data));
         socketRef.current.on("status_change", (data) => {
-          console.log("📊 Status Changed to:", data.status);
           setEventSettings((prev) => ({ ...prev, eventStatus: data.status }));
           if (data.status === "empty") {
             setAttendees([]);
@@ -99,26 +435,12 @@ const AdminPage = () => {
           }
         });
 
-        socketRef.current.on("disconnect", () => {
-          console.log("⚠️ Admin Socket Disconnected");
-        });
+        socketRef.current.on("connect", () =>
+          socketRef.current.emit("get_active_machines"),
+        );
 
-        socketRef.current.on("error", (err) => {
-          console.error("❌ Socket Error:", err);
-        });
-
-        // 3. Wait for socket to be ready before proceeding
-        socketRef.current.on("connect", () => {
-          console.log("✅ Admin Socket Connected");
-          // Request fresh machine list
-          socketRef.current.emit("get_active_machines");
-        });
-
-        // 4. Fetch event state from server
         const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
         const data = await res.json();
-
-        console.log("📡 Current State from Server:", data);
 
         setEventSettings({
           eventName: data.eventName || "",
@@ -130,12 +452,8 @@ const AdminPage = () => {
         const historyRes = await fetch(
           `${SERVER_URL}/api/admin/machine-history`,
         );
-        if (historyRes.ok) {
-          const historyData = await historyRes.json();
-          setMachineHistory(historyData);
-        }
+        if (historyRes.ok) setMachineHistory(await historyRes.json());
 
-        // If an event is already running, fetch the attendee list
         if (data.eventStatus !== "empty") {
           const regRes = await fetch(`${SERVER_URL}/api/admin/registrations`);
           const regData = await regRes.json();
@@ -144,24 +462,16 @@ const AdminPage = () => {
       } catch (err) {
         console.error("❌ Mount Sync Failed:", err);
       } finally {
-        setIsSyncing(false); // 👈 Release the gatekeeper
+        setIsSyncing(false);
       }
     };
-
     performMountSync();
 
     return () => {
-      if (socketRef.current) {
-        socketRef.current.off("new_registration");
-        socketRef.current.off("update_machines");
-        socketRef.current.off("status_change");
-        socketRef.current.off("connect");
-        socketRef.current.disconnect();
-      }
+      if (socketRef.current) socketRef.current.disconnect();
     };
   }, []);
 
-  // Separate Effect for the Stats Ticker
   useEffect(() => {
     if (
       eventSettings.eventStatus === "active" ||
@@ -169,8 +479,7 @@ const AdminPage = () => {
     ) {
       const interval = setInterval(async () => {
         const res = await fetch(`${SERVER_URL}/api/admin/stats`);
-        const data = await res.json();
-        setStats(data);
+        setStats(await res.json());
       }, 1000);
       return () => clearInterval(interval);
     }
@@ -181,7 +490,6 @@ const AdminPage = () => {
     e.preventDefault();
     if (!selectedFile || !formName || !formDate)
       return alert("Please fill all fields and select a file.");
-
     setIsLoading(true);
     const formData = new FormData();
     formData.append("file", selectedFile);
@@ -195,7 +503,6 @@ const AdminPage = () => {
       });
       const data = await res.json();
       if (data.success) {
-        // Fetch the latest state from the server (includes new status: "waiting")
         const stateRes = await fetch(
           "http://localhost:5000/api/admin/current-state",
         );
@@ -206,13 +513,11 @@ const AdminPage = () => {
           eventStatus: stateData.eventStatus || "waiting",
         });
         setMachines(stateData.activeMachines || []);
-        // Reset form after successful upload
         setFormName("");
         setFormDate("");
         setSelectedFile(null);
       }
     } catch (err) {
-      console.error("Upload Error:", err);
       alert("Failed to initialize event.");
     } finally {
       setIsLoading(false);
@@ -221,94 +526,60 @@ const AdminPage = () => {
 
   const handleStartEvent = async () => {
     try {
-      console.log("🚀 Starting event...");
       const response = await fetch(`${SERVER_URL}/api/admin/start-event`, {
         method: "POST",
       });
-      if (!response.ok) {
-        throw new Error("Failed to start event");
-      }
-      console.log("✅ Event started successfully");
-
-      // Poll for status change if socket doesn't update within 2 seconds
+      if (!response.ok) throw new Error("Failed to start event");
       const pollTimeout = setTimeout(async () => {
-        console.log("⏱️ Polling for status update...");
-        try {
-          const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
-          const data = await res.json();
-          if (data.eventStatus === "active") {
-            setEventSettings((prev) => ({
-              ...prev,
-              eventStatus: "active",
-              eventName: data.eventName || prev.eventName,
-              eventDate: data.eventDate || prev.eventDate,
-            }));
-            setMachines(data.activeMachines || []);
-          }
-        } catch (err) {
-          console.error("Poll error:", err);
+        const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
+        const data = await res.json();
+        if (data.eventStatus === "active") {
+          setEventSettings((prev) => ({
+            ...prev,
+            eventStatus: "active",
+            eventName: data.eventName || prev.eventName,
+            eventDate: data.eventDate || prev.eventDate,
+          }));
+          setMachines(data.activeMachines || []);
         }
       }, 2000);
-
       return () => clearTimeout(pollTimeout);
     } catch (err) {
-      console.error("❌ Failed to start event:", err);
       alert("Failed to start event. Check console for details.");
     }
   };
 
   const handleEndEvent = async () => {
     try {
-      console.log("🛑 Ending event...");
       const response = await fetch(`${SERVER_URL}/api/admin/end-event`, {
         method: "POST",
       });
-      if (!response.ok) {
-        throw new Error("Failed to end event");
-      }
-      console.log("✅ Event ended successfully");
+      if (!response.ok) throw new Error("Failed to end event");
       setShowEndModal(false);
     } catch (err) {
-      console.error("❌ Failed to end event:", err);
-      alert("Failed to end event. Check console for details.");
+      alert("Failed to end event.");
     }
   };
 
   const handleGenerateReport = async () => {
     try {
       const response = await fetch(`${SERVER_URL}/api/admin/generate-report`, {
-        method: "POST", // Ensure this matches your backend route type
+        method: "POST",
       });
-
       if (!response.ok) throw new Error("Report generation failed");
-
-      // 1. Get the data as a Blob (The PDF file)
       const blob = await response.blob();
-
-      // 2. Create a temporary URL for the blob
       const url = window.URL.createObjectURL(blob);
-
-      // 3. Create a "ghost" link and click it
       const link = document.createElement("a");
       link.href = url;
       link.download = `${eventSettings.eventName}_Report_${Date.now()}.pdf`;
       document.body.appendChild(link);
       link.click();
-
-      // 4. Clean up
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      console.error("Report Error:", err);
-      alert("Failed to generate report. Check if the server is running.");
+      alert("Failed to generate report.");
     }
   };
-
-  const sanitizeFileName = (name) =>
-    (name || "report")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "");
 
   const handleResetSystem = async () => {
     if (
@@ -316,9 +587,7 @@ const AdminPage = () => {
         "Ready for a new event? The current event will be archived, and you can upload a new masterlist.",
       )
     ) {
-      await fetch(`${SERVER_URL}/api/admin/reset-system`, {
-        method: "POST",
-      });
+      await fetch(`${SERVER_URL}/api/admin/reset-system`, { method: "POST" });
       setEventSettings({ eventName: "", eventDate: "", eventStatus: "empty" });
       setFormName("");
       setFormDate("");
@@ -328,84 +597,95 @@ const AdminPage = () => {
 
   // --- 4. RENDER LOGIC ---
 
-  // A. SYNCING STATE (Prevents UI Flicker)
   if (isSyncing) {
     return (
-      <div className="min-h-screen bg-bank-bg flex flex-col items-center justify-center text-bank-muted">
-        <Loader2 className="animate-spin mb-4" size={48} />
-        <p className="font-bold tracking-widest uppercase text-xs">
+      <div
+        style={{
+          minHeight: "100vh",
+          backgroundColor: "var(--color-bg)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          ...f,
+        }}
+      >
+        <Loader2
+          className="animate-spin"
+          size={48}
+          style={{ color: "var(--color-muted)", marginBottom: 16 }}
+        />
+        <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
           Syncing with Server...
         </p>
       </div>
     );
   }
 
-  // B. ONBOARDING VIEW
+  // B. ONBOARDING VIEW (Empty)
   if (eventSettings.eventStatus === "empty") {
     return (
-      <div className="min-h-screen bg-bank-bg flex items-center justify-center p-6 animate-in fade-in duration-700">
-        <div className="w-full max-w-2xl bg-bank-surface border border-bank-border rounded-[32px] p-10 shadow-2xl">
-          <div className="text-center mb-10">
-            <div className="w-20 h-20 bg-bank-accent/10 rounded-3xl flex items-center justify-center mx-auto mb-6 text-bank-accent">
+      <div
+        style={{
+          minHeight: "100vh",
+          backgroundColor: "var(--color-bg)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+          ...f,
+        }}
+      >
+        <Card maxWidth={640}>
+          <div style={{ textAlign: "center", marginBottom: 40 }}>
+            <div
+              style={{
+                width: 80,
+                height: 80,
+                backgroundColor: "var(--color-surface-hover)",
+                borderRadius: 24,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 24px",
+                color: "var(--color-accent)",
+              }}
+            >
               <Plus size={40} />
             </div>
-            <h1 className="text-3xl font-black text-bank-cream uppercase tracking-tight">
+            <h1 style={{ ...t.displayMd, color: "var(--color-text)" }}>
               Create New Event
             </h1>
-            <p className="text-bank-muted font-medium mt-2">
+            <p
+              style={{ ...t.bodyLg, color: "var(--color-muted)", marginTop: 8 }}
+            >
               Initialize the system by uploading your masterlist.
             </p>
           </div>
-
-          <form onSubmit={handleCreateEvent} className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
-              <OnboardingInput
+          <form
+            onSubmit={handleCreateEvent}
+            style={{ display: "flex", flexDirection: "column", gap: 24 }}
+          >
+            <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+              <M3Input
                 label="Event Name"
                 placeholder="e.g. General Assembly 2026"
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
               />
-              <OnboardingInput
+              <M3Input
                 label="Event Date"
+                type="date"
                 value={formDate}
                 onChange={(e) => setFormDate(e.target.value)}
-                type="date"
               />
             </div>
-
-            <div className="relative group">
-              <input
-                type="file"
-                accept=".xlsx, .xls"
-                onChange={(e) => setSelectedFile(e.target.files[0])}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-              />
-              <div
-                className={`p-10 border-2 border-dashed rounded-2xl flex flex-col items-center gap-4 transition-all
-                ${selectedFile ? "bg-bank-accent/5 border-bank-accent" : "bg-bank-bg border-bank-border group-hover:border-bank-muted"}`}
-              >
-                <Upload
-                  size={32}
-                  className={
-                    selectedFile ? "text-bank-accent" : "text-bank-muted"
-                  }
-                />
-                <span className="text-xs font-black uppercase tracking-widest text-bank-muted">
-                  {selectedFile
-                    ? selectedFile.name
-                    : "Drop Masterlist (.xlsx) here"}
-                </span>
-              </div>
-            </div>
-
-            <button
-              disabled={isLoading}
-              className="w-full py-5 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-[1.01] active:scale-95 transition-all shadow-lg disabled:opacity-50"
-            >
+            <FileUploadZone file={selectedFile} setFile={setSelectedFile} />
+            <FilledBtn loading={isLoading}>
               {isLoading ? "Processing Masterlist..." : "Initialize Event"}
-            </button>
+            </FilledBtn>
           </form>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -413,163 +693,356 @@ const AdminPage = () => {
   // B+. WAITING VIEW (Machines registered, waiting for event start)
   if (eventSettings.eventStatus === "waiting") {
     return (
-      <div className="min-h-screen bg-bank-bg p-8 text-bank-cream space-y-8 animate-in fade-in duration-500">
-        <div className="text-center mb-10">
-          <h1 className="text-4xl font-black tracking-tight mb-2">
+      <div
+        style={{
+          minHeight: "100vh",
+          backgroundColor: "var(--color-bg)",
+          padding: 40,
+          ...f,
+          opacity: mounted ? 1 : 0,
+          transition: `opacity 0.5s ease`,
+        }}
+      >
+        <div
+          style={{
+            textAlign: "center",
+            marginBottom: 48,
+            transform: mounted ? "translateY(0)" : "translateY(-20px)",
+            transition: `all 0.6s ${spring}`,
+          }}
+        >
+          <h1
+            style={{
+              ...t.displayMd,
+              color: "var(--color-text)",
+              marginBottom: 8,
+            }}
+          >
             {eventSettings.eventName}
           </h1>
-          <p className="text-bank-muted font-medium mb-6">
+          <p
+            style={{
+              ...t.titleLg,
+              color: "var(--color-muted)",
+              marginBottom: 24,
+            }}
+          >
             {eventSettings.eventDate}
           </p>
-          <div className="inline-block px-4 py-2 bg-bank-accent/10 border border-bank-accent rounded-full">
-            <span className="text-bank-accent font-black uppercase tracking-widest text-sm">
-              ⏳ Waiting for Event Start
-            </span>
-          </div>
+          <span
+            style={{
+              padding: "8px 16px",
+              backgroundColor: "var(--color-surface)",
+              border: "1px solid var(--color-accent)",
+              color: "var(--color-accent)",
+              borderRadius: 100,
+              ...t.labelSm,
+            }}
+          >
+            ⏳ Waiting for Event Start
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-          {/* Connected Machines */}
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
-            <div className="flex items-center gap-3 mb-8">
-              <Monitor size={24} className="text-bank-accent" />
-              <h2 className="text-2xl font-black uppercase tracking-wider">
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))",
+            gap: 32,
+            maxWidth: 1200,
+            margin: "0 auto",
+          }}
+        >
+          <Card padding="32px">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 32,
+              }}
+            >
+              <Monitor size={24} style={{ color: "var(--color-accent)" }} />
+              <h2 style={{ ...t.headlineSm, color: "var(--color-text)" }}>
                 Connected Machines
               </h2>
-              <span className="ml-auto bg-bank-accent/20 text-bank-accent px-3 py-1 rounded-full font-bold text-xs">
+              <span
+                style={{
+                  marginLeft: "auto",
+                  padding: "4px 12px",
+                  backgroundColor: "var(--color-surface-hover)",
+                  color: "var(--color-accent)",
+                  borderRadius: 100,
+                  ...t.labelSm,
+                }}
+              >
                 {machines.length} Ready
               </span>
             </div>
-            <div className="space-y-3">
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+                minHeight: 200,
+              }}
+            >
               {machines.length > 0 ? (
                 machines.map((machine) => (
                   <div
                     key={machine.id}
-                    className="p-4 bg-bank-bg/50 border border-bank-border/30 rounded-xl hover:border-bank-accent/50 transition-all"
+                    style={{
+                      padding: 16,
+                      backgroundColor: "var(--color-bg)",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: 16,
+                    }}
                   >
-                    <p className="font-bold text-bank-cream">
+                    <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
                       {machine.stationId}
                     </p>
                     {machine.nickname && (
-                      <p className="text-bank-muted text-sm mt-1">
+                      <p
+                        style={{
+                          ...t.bodySm,
+                          color: "var(--color-muted)",
+                          marginTop: 4,
+                        }}
+                      >
                         Owner: {machine.nickname}
                       </p>
                     )}
-                    <div className="flex items-center justify-between mt-2 text-[10px]">
-                      <span className="text-bank-muted">{machine.ip}</span>
-                      <span className="text-bank-muted">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        marginTop: 8,
+                      }}
+                    >
+                      <span
+                        style={{
+                          ...t.labelSm,
+                          color: "var(--color-muted)",
+                          fontFamily: "monospace",
+                        }}
+                      >
+                        {machine.ip}
+                      </span>
+                      <span
+                        style={{ ...t.labelSm, color: "var(--color-muted)" }}
+                      >
                         {machine.connectedAt}
                       </span>
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="p-6 text-center text-bank-muted">
-                  <p className="text-sm font-medium">
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flex: 1,
+                  }}
+                >
+                  <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
                     Waiting for machines to connect...
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="mt-8 p-6 bg-bank-surface border border-bank-border rounded-[32px]">
-              <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-4">
+            <div
+              style={{
+                marginTop: 32,
+                paddingTop: 24,
+                borderTop: "1px solid var(--color-border)",
+              }}
+            >
+              <h3
+                style={{
+                  ...t.labelSm,
+                  color: "var(--color-muted)",
+                  marginBottom: 16,
+                }}
+              >
                 Recent Machine History
               </h3>
               {machineHistory.length > 0 ? (
-                <div className="space-y-3">
-                  {machineHistory.slice(0, 5).map((entry) => (
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 8 }}
+                >
+                  {machineHistory.slice(0, 3).map((entry) => (
                     <div
                       key={entry.id}
-                      className="rounded-2xl bg-bank-bg/70 p-4"
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "12px",
+                        backgroundColor: "var(--color-bg)",
+                        borderRadius: 12,
+                      }}
                     >
-                      <p className="text-sm font-bold text-bank-cream">
-                        {entry.stationId}
-                      </p>
-                      {entry.nickname && (
-                        <p className="text-xs text-bank-muted">
-                          Owner: {entry.nickname}
+                      <div>
+                        <p style={{ ...t.labelLg, color: "var(--color-text)" }}>
+                          {entry.stationId}
                         </p>
-                      )}
-                      <p className="text-[10px] text-bank-muted mt-1">
-                        {entry.action} •{" "}
-                        {new Date(entry.timestamp).toLocaleString()}
-                      </p>
+                        <p style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+                          {entry.action} •{" "}
+                          {new Date(entry.timestamp).toLocaleTimeString()}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-bank-muted">
-                  No terminal history recorded yet.
+                <p style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+                  No history yet.
                 </p>
               )}
             </div>
-          </div>
+          </Card>
 
-          {/* Event Info & Start Button */}
-          <div className="space-y-6">
-            <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
-              <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-6">
+          <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+            <Card padding="32px">
+              <h3
+                style={{
+                  ...t.labelSm,
+                  color: "var(--color-muted)",
+                  marginBottom: 24,
+                }}
+              >
                 Event Details
               </h3>
-              <div className="space-y-4">
-                <div className="pb-4 border-b border-bank-border/30">
-                  <p className="text-bank-muted text-xs font-medium mb-1">
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 16 }}
+              >
+                <div
+                  style={{
+                    paddingBottom: 16,
+                    borderBottom: "1px solid var(--color-border)",
+                  }}
+                >
+                  <p
+                    style={{
+                      ...t.bodySm,
+                      color: "var(--color-muted)",
+                      marginBottom: 4,
+                    }}
+                  >
                     Event Name
                   </p>
-                  <p className="font-bold text-lg">{eventSettings.eventName}</p>
+                  <p style={{ ...t.titleLg, color: "var(--color-text)" }}>
+                    {eventSettings.eventName}
+                  </p>
                 </div>
-                <div className="pb-4 border-b border-bank-border/30">
-                  <p className="text-bank-muted text-xs font-medium mb-1">
+                <div
+                  style={{
+                    paddingBottom: 16,
+                    borderBottom: "1px solid var(--color-border)",
+                  }}
+                >
+                  <p
+                    style={{
+                      ...t.bodySm,
+                      color: "var(--color-muted)",
+                      marginBottom: 4,
+                    }}
+                  >
                     Event Date
                   </p>
-                  <p className="font-bold text-lg">{eventSettings.eventDate}</p>
+                  <p style={{ ...t.titleLg, color: "var(--color-text)" }}>
+                    {eventSettings.eventDate}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-bank-muted text-xs font-medium mb-1">
+                  <p
+                    style={{
+                      ...t.bodySm,
+                      color: "var(--color-muted)",
+                      marginBottom: 4,
+                    }}
+                  >
                     Masterlist Loaded
                   </p>
-                  <p className="text-bank-accent font-bold">✓ Ready</p>
+                  <p
+                    style={{ ...t.titleMd, color: "#22c55e", fontWeight: 700 }}
+                  >
+                    ✓ Ready
+                  </p>
                 </div>
               </div>
-            </div>
+            </Card>
 
-            <button
-              onClick={handleStartEvent}
-              className="w-full py-6 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl flex items-center justify-center gap-3"
-            >
-              <Play size={20} fill="currentColor" />
-              Start Event
-            </button>
-
-            <button
-              onClick={handleResetSystem}
-              className="w-full py-3 bg-bank-bg border border-bank-border text-bank-muted font-black uppercase tracking-widest rounded-2xl hover:border-red-500 hover:text-red-500 transition-all flex items-center justify-center gap-2"
-            >
-              <Trash2 size={16} />
-              Reset System
-            </button>
+            <FilledBtn onClick={handleStartEvent}>
+              <Play size={20} fill="currentColor" /> Start Event
+            </FilledBtn>
+            <FilledBtn onClick={handleResetSystem} variant="surface">
+              <Trash2 size={18} /> Reset System
+            </FilledBtn>
           </div>
         </div>
       </div>
     );
   }
 
-  // C. MAIN DASHBOARD
+  // C. MAIN DASHBOARD (Active or Ended)
   return (
-    <div className="min-h-screen bg-bank-bg p-8 text-bank-cream space-y-10 animate-in fade-in duration-500">
-      <header className="flex justify-between items-start">
+    <div
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "var(--color-bg)",
+        padding: 40,
+        ...f,
+        opacity: mounted ? 1 : 0,
+        transition: "opacity 0.5s ease",
+      }}
+    >
+      {/* HEADER */}
+      <header
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          marginBottom: 40,
+        }}
+      >
         <div>
-          <h1 className="text-4xl font-bold tracking-tight">
+          <h1
+            style={{
+              ...t.displayMd,
+              color: "var(--color-text)",
+              marginBottom: 8,
+            }}
+          >
             {eventSettings.eventName}
           </h1>
-          <div className="flex items-center gap-4 mt-2">
-            <p className="text-bank-muted font-medium">
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <p style={{ ...t.titleLg, color: "var(--color-muted)" }}>
               {eventSettings.eventDate}
             </p>
             <span
-              className={`px-3 py-1 text-[10px] font-black uppercase rounded-full tracking-widest border
-               ${eventSettings.eventStatus === "active" ? "bg-bank-accent/10 border-bank-accent text-bank-accent animate-pulse" : "bg-bank-bg border-bank-border text-bank-muted"}`}
+              style={{
+                padding: "4px 12px",
+                borderRadius: 100,
+                ...t.labelSm,
+                backgroundColor:
+                  eventSettings.eventStatus === "active"
+                    ? "rgba(34,197,94,0.1)"
+                    : "var(--color-surface)",
+                border:
+                  eventSettings.eventStatus === "active"
+                    ? "1px solid rgba(34,197,94,0.5)"
+                    : "1px solid var(--color-border)",
+                color:
+                  eventSettings.eventStatus === "active"
+                    ? "#22c55e"
+                    : "var(--color-muted)",
+                animation:
+                  eventSettings.eventStatus === "active"
+                    ? "pulse 2s infinite"
+                    : "none",
+              }}
             >
               {eventSettings.eventStatus} View
             </span>
@@ -577,136 +1050,286 @@ const AdminPage = () => {
         </div>
 
         {eventSettings.eventStatus === "waiting" && (
-          <button
-            onClick={handleStartEvent}
-            className="flex items-center gap-3 px-8 py-4 bg-bank-accent text-bank-bg font-black uppercase tracking-widest rounded-2xl hover:scale-105 transition-all shadow-xl"
-          >
+          <FilledBtn onClick={handleStartEvent} style={{ width: "auto" }}>
             <Play size={20} fill="currentColor" /> Start Event
-          </button>
+          </FilledBtn>
         )}
       </header>
 
+      {/* METRICS */}
       {eventSettings.eventStatus !== "waiting" && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <StatCard
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+            gap: 24,
+            marginBottom: 32,
+          }}
+        >
+          <MetricCard
             icon={Users}
             label="Current Attendees"
             value={stats.attendees}
+            delay="0s"
           />
-          <StatCard
+          <MetricCard
             icon={Target}
             label="Percent Till Quota"
             value={`${stats.percentQuota}%`}
+            delay="0.1s"
           />
-          <StatCard
+          <MetricCard
             icon={UserCheck}
             label="Representative Claims"
             value={stats.proxies}
+            delay="0.2s"
           />
-          <StatCard
+          <MetricCard
             icon={Activity}
             label="System Uptime"
             value={stats.uptime}
+            delay="0.3s"
           />
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        <div className="lg:col-span-2 space-y-10">
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-8">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-8">
-              Registration Flow (Per Minute)
-            </h3>
-            <div className="h-64">
+      {/* 3 COLUMN GRID */}
+      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 32 }}>
+        {/* LEFT COLUMN: Chart + Feed */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+          <Card padding="0">
+            <div
+              style={{
+                padding: "20px 24px",
+                borderBottom: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg)",
+              }}
+            >
+              <h3 style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+                Registration Flow (Per Minute)
+              </h3>
+            </div>
+            <div style={{ height: 280, padding: "24px 24px 24px 0" }}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData}>
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="#2c2c2e"
+                    stroke="var(--color-border)"
                     vertical={false}
                   />
                   <XAxis
                     dataKey="time"
-                    stroke="#8e8e93"
-                    fontSize={10}
+                    stroke="var(--color-muted)"
+                    fontSize={11}
                     tickLine={false}
                     axisLine={false}
                   />
                   <YAxis
-                    stroke="#8e8e93"
-                    fontSize={10}
+                    stroke="var(--color-muted)"
+                    fontSize={11}
                     tickLine={false}
                     axisLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#1c1c1e",
-                      border: "1px solid #3a3a3c",
+                      backgroundColor: "var(--color-surface)",
+                      border: "1px solid var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: 8,
                     }}
                   />
                   <Line
                     type="monotone"
                     dataKey="count"
-                    stroke="#4ca154"
+                    stroke="var(--color-accent)"
                     strokeWidth={3}
                     dot={false}
                   />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </Card>
 
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] overflow-hidden">
-            <div className="p-6 border-b border-bank-border flex justify-between items-center">
-              <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted">
+          <Card padding="0" style={{ overflow: "hidden" }}>
+            <div
+              style={{
+                padding: "20px 24px",
+                borderBottom: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg)",
+                display: "flex",
+                justifyContent: "space-between",
+              }}
+            >
+              <h3 style={{ ...t.labelSm, color: "var(--color-muted)" }}>
                 Live Attendance Feed
               </h3>
-              <span className="text-[10px] font-bold text-bank-muted italic">
-                {attendees.length} Records found
+              <span
+                style={{
+                  ...t.bodySm,
+                  color: "var(--color-muted)",
+                  fontStyle: "italic",
+                }}
+              >
+                {attendees.length} Records
               </span>
             </div>
-            <div className="max-h-[500px] overflow-y-auto">
-              <table className="w-full text-left">
-                <thead className="bg-bank-bg/50 text-[9px] font-black text-bank-muted uppercase tracking-[0.2em] sticky top-0">
+            <div style={{ maxHeight: 400, overflowY: "auto" }}>
+              <table
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  borderCollapse: "collapse",
+                }}
+              >
+                <thead
+                  style={{
+                    position: "sticky",
+                    top: 0,
+                    backgroundColor: "var(--color-surface)",
+                    zIndex: 10,
+                  }}
+                >
                   <tr>
-                    <th className="p-4">ClientID</th>
-                    <th className="p-4">Name</th>
-                    <th className="p-4">Dept</th>
-                    <th className="p-4">Visuals</th>
-                    <th className="p-4">Audit Time</th>
+                    <th
+                      style={{
+                        padding: "16px 24px",
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        borderBottom: "1px solid var(--color-border)",
+                      }}
+                    >
+                      ClientID
+                    </th>
+                    <th
+                      style={{
+                        padding: "16px",
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        borderBottom: "1px solid var(--color-border)",
+                      }}
+                    >
+                      Name
+                    </th>
+                    <th
+                      style={{
+                        padding: "16px",
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        borderBottom: "1px solid var(--color-border)",
+                      }}
+                    >
+                      Dept
+                    </th>
+                    <th
+                      style={{
+                        padding: "16px",
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        borderBottom: "1px solid var(--color-border)",
+                      }}
+                    >
+                      Visuals
+                    </th>
+                    <th
+                      style={{
+                        padding: "16px 24px 16px 16px",
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        borderBottom: "1px solid var(--color-border)",
+                      }}
+                    >
+                      Time
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-bank-border/30">
-                  {attendees.map((guest) => (
+                <tbody>
+                  {attendees.map((guest, idx) => (
                     <tr
                       key={guest.clientId}
-                      className="hover:bg-bank-hover/30 transition-colors"
+                      style={{
+                        borderBottom:
+                          idx === attendees.length - 1
+                            ? "none"
+                            : "1px solid var(--color-border)",
+                        transition: "background-color 0.2s",
+                      }}
+                      onMouseEnter={(e) =>
+                        (e.currentTarget.style.backgroundColor =
+                          "var(--color-surface-hover)")
+                      }
+                      onMouseLeave={(e) =>
+                        (e.currentTarget.style.backgroundColor = "transparent")
+                      }
                     >
-                      <td className="p-4 text-xs font-mono opacity-60">
+                      <td
+                        style={{
+                          padding: "16px 24px",
+                          ...t.bodySm,
+                          fontFamily: "monospace",
+                          color: "var(--color-muted)",
+                        }}
+                      >
                         {guest.clientId}
                       </td>
-                      <td className="p-4">
-                        <p className="font-bold text-sm text-bank-cream">
+                      <td style={{ padding: "16px" }}>
+                        <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
                           {guest.name}
                         </p>
-                        <p className="text-[9px] font-black uppercase text-bank-accent">
+                        <p
+                          style={{
+                            ...t.labelSm,
+                            color: "var(--color-accent)",
+                            marginTop: 4,
+                          }}
+                        >
                           {guest.isAuthorizedClaim
                             ? `Via ${guest.representativeName}`
                             : "Self Claim"}
                         </p>
                       </td>
-                      <td className="p-4 text-xs text-bank-muted font-medium">
+                      <td
+                        style={{
+                          padding: "16px",
+                          ...t.bodySm,
+                          color: "var(--color-text)",
+                        }}
+                      >
                         {guest.dept}
                       </td>
-                      <td className="p-4 flex gap-2">
-                        {guest.photoPath && (
-                          <div className="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_8px_rgba(34,197,94,0.5)]" />
-                        )}
-                        {guest.sigPath && (
-                          <div className="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
-                        )}
+                      <td style={{ padding: "16px" }}>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          {guest.photoPath && (
+                            <div
+                              style={{
+                                width: 8,
+                                height: 8,
+                                backgroundColor: "#22c55e",
+                                borderRadius: "50%",
+                                boxShadow: "0 0 8px rgba(34,197,94,0.5)",
+                              }}
+                            />
+                          )}
+                          {guest.sigPath && (
+                            <div
+                              style={{
+                                width: 8,
+                                height: 8,
+                                backgroundColor: "#3b82f6",
+                                borderRadius: "50%",
+                                boxShadow: "0 0 8px rgba(59,130,246,0.5)",
+                              }}
+                            />
+                          )}
+                        </div>
                       </td>
-                      <td className="p-4 text-[10px] font-mono text-bank-muted">
+                      <td
+                        style={{
+                          padding: "16px 24px 16px 16px",
+                          ...t.bodySm,
+                          fontFamily: "monospace",
+                          color: "var(--color-muted)",
+                        }}
+                      >
                         {guest.regTime}
                       </td>
                     </tr>
@@ -715,7 +1338,13 @@ const AdminPage = () => {
                     <tr>
                       <td
                         colSpan="5"
-                        className="p-10 text-center text-xs italic text-bank-muted"
+                        style={{
+                          padding: 40,
+                          textAlign: "center",
+                          ...t.bodyMd,
+                          color: "var(--color-muted)",
+                          fontStyle: "italic",
+                        }}
                       >
                         Waiting for first registration...
                       </td>
@@ -724,188 +1353,252 @@ const AdminPage = () => {
                 </tbody>
               </table>
             </div>
-          </div>
+          </Card>
         </div>
 
-        <div className="space-y-6">
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-6 flex items-center gap-2">
-              <Monitor size={14} /> Connected Terminals
+        {/* RIGHT COLUMN: Terminals + Controls */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+          <Card padding="24px">
+            <h3
+              style={{
+                ...t.labelSm,
+                color: "var(--color-muted)",
+                marginBottom: 20,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <Monitor size={16} /> Connected Terminals
             </h3>
-            <div className="space-y-3">
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {machines.map((m) => (
                 <div
                   key={m.id}
-                  className="p-4 bg-bank-bg rounded-2xl border border-bank-border flex items-center justify-between"
+                  style={{
+                    padding: "16px",
+                    backgroundColor: "var(--color-bg)",
+                    borderRadius: 16,
+                    border: "1px solid var(--color-border)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
                 >
                   <div>
-                    <p className="font-bold text-bank-cream text-sm">
+                    <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
                       {m.stationId}
                     </p>
-                    <p className="text-[10px] text-bank-muted font-mono">
+                    <p
+                      style={{
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        fontFamily: "monospace",
+                        marginTop: 4,
+                      }}
+                    >
                       {m.ip}
                     </p>
                   </div>
-                  <span className="w-2 h-2 bg-bank-accent rounded-full animate-pulse" />
+                  <div
+                    style={{
+                      width: 8,
+                      height: 8,
+                      backgroundColor: "var(--color-accent)",
+                      borderRadius: "50%",
+                      animation: "pulse 2s infinite",
+                    }}
+                  />
                 </div>
               ))}
               {machines.length === 0 && (
-                <div className="text-center py-8 border-2 border-dashed border-bank-border rounded-2xl text-[10px] font-bold text-bank-muted uppercase tracking-widest">
+                <div
+                  style={{
+                    padding: 32,
+                    textAlign: "center",
+                    border: "2px dashed var(--color-border)",
+                    borderRadius: 16,
+                    ...t.labelSm,
+                    color: "var(--color-muted)",
+                  }}
+                >
                   No Laptops Detected
                 </div>
               )}
             </div>
-          </div>
+          </Card>
 
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6 space-y-4">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-4 flex items-center gap-2">
-              <Monitor size={14} /> Terminal History
+          <Card padding="24px">
+            <h3
+              style={{
+                ...t.labelSm,
+                color: "var(--color-muted)",
+                marginBottom: 20,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <Monitor size={16} /> Terminal History
             </h3>
-            {machineHistory.length > 0 ? (
-              <div className="space-y-2 max-h-64 overflow-y-auto text-[10px]">
-                {machineHistory.slice(0, 10).map((entry) => (
+            <div
+              style={{
+                maxHeight: 200,
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              {machineHistory.length > 0 ? (
+                machineHistory.slice(0, 10).map((entry) => (
                   <div
                     key={entry.id}
-                    className="p-3 bg-bank-bg/70 rounded-xl border border-bank-border/30"
+                    style={{
+                      padding: "12px",
+                      backgroundColor: "var(--color-bg)",
+                      borderRadius: 12,
+                      border: "1px solid var(--color-border)",
+                    }}
                   >
-                    <p className="font-bold text-bank-cream">
+                    <p style={{ ...t.labelLg, color: "var(--color-text)" }}>
                       {entry.stationId}
                     </p>
                     {entry.nickname && (
-                      <p className="text-[9px] text-bank-muted">
+                      <p
+                        style={{
+                          ...t.bodySm,
+                          color: "var(--color-muted)",
+                          marginTop: 2,
+                        }}
+                      >
                         Owner: {entry.nickname}
                       </p>
                     )}
-                    <p className="text-[9px] text-bank-muted/70 mt-1">
+                    <p
+                      style={{
+                        ...t.labelSm,
+                        color: "var(--color-muted)",
+                        marginTop: 6,
+                      }}
+                    >
                       {entry.action === "connected" ? "🔗" : "❌"}{" "}
                       {entry.action} •{" "}
                       {new Date(entry.timestamp).toLocaleTimeString()}
                     </p>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[10px] text-bank-muted">No terminal history</p>
-            )}
-          </div>
+                ))
+              ) : (
+                <p style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+                  No terminal history
+                </p>
+              )}
+            </div>
+          </Card>
 
-          <div className="bg-bank-surface border border-bank-border rounded-[32px] p-6 space-y-4">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-bank-muted mb-2">
+          <Card padding="24px">
+            <h3
+              style={{
+                ...t.labelSm,
+                color: "var(--color-muted)",
+                marginBottom: 20,
+              }}
+            >
               Event Controls
             </h3>
-            <ActionButton
-              icon={FileDown}
-              label="Export Attendance"
-              onClick={() =>
-                (window.location.href =
-                  "http://localhost:5000/api/admin/export/csv")
-              }
-            />
-            {eventSettings.eventStatus === "active" && (
-              <>
-                <button
-                  onClick={() => handleGenerateReport()}
-                  className="w-full flex items-center gap-3 p-4 bg-bank-accent/10 border border-bank-accent/20 text-bank-accent rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-bank-accent hover:text-bank-bg transition-all"
-                >
-                  <FileText size={18} /> Generate Report
-                </button>
-                <button
-                  onClick={() => setShowEndModal(true)}
-                  className="w-full flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/20 text-red-500 rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all"
-                >
-                  <Power size={18} /> End Registration
-                </button>
-              </>
-            )}
-            {eventSettings.eventStatus === "ended" && (
-              <button
-                onClick={handleResetSystem}
-                className="w-full flex items-center gap-3 p-4 bg-bank-muted/10 border border-bank-border text-bank-muted rounded-2xl font-bold text-xs uppercase tracking-widest hover:bg-bank-cream hover:text-bank-bg transition-all"
-              >
-                <Trash2 size={18} /> New Event
-              </button>
-            )}
-          </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <ActionBtn
+                icon={FileDown}
+                label="Export Attendance"
+                onClick={() =>
+                  (window.location.href =
+                    "http://localhost:5000/api/admin/export/csv")
+                }
+              />
+              {eventSettings.eventStatus === "active" && (
+                <>
+                  <ActionBtn
+                    icon={FileText}
+                    label="Generate Report"
+                    onClick={handleGenerateReport}
+                    variant="surface"
+                  />
+                  <ActionBtn
+                    icon={Power}
+                    label="End Registration"
+                    onClick={() => setShowEndModal(true)}
+                    variant="danger"
+                  />
+                </>
+              )}
+              {eventSettings.eventStatus === "ended" && (
+                <ActionBtn
+                  icon={Trash2}
+                  label="New Event"
+                  onClick={handleResetSystem}
+                  variant="surface"
+                />
+              )}
+            </div>
+          </Card>
         </div>
       </div>
 
+      {/* END MODAL */}
       {showEndModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-6">
-          <div className="bg-bank-surface border border-bank-border rounded-[40px] p-10 w-full max-w-md shadow-2xl text-center animate-in zoom-in-95">
-            <div className="w-20 h-20 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
+        <ModalOverlay>
+          <Card style={{ padding: 40, textAlign: "center" }}>
+            <div
+              style={{
+                width: 80,
+                height: 80,
+                backgroundColor: "rgba(239,68,68,0.1)",
+                color: "#ef4444",
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 24px",
+              }}
+            >
               <AlertTriangle size={40} />
             </div>
-            <h3 className="text-2xl font-black text-bank-cream uppercase tracking-tight mb-2">
+            <h3
+              style={{
+                ...t.headlineSm,
+                color: "var(--color-text)",
+                textTransform: "uppercase",
+                marginBottom: 12,
+              }}
+            >
               Terminate Event?
             </h3>
-            <p className="text-bank-muted text-sm mb-8 leading-relaxed font-medium">
+            <p
+              style={{
+                ...t.bodyLg,
+                color: "var(--color-muted)",
+                marginBottom: 32,
+              }}
+            >
               This will lock all connected laptops and stop registration. Ensure
               everyone in queue is finished.
             </p>
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={handleEndEvent}
-                className="w-full py-5 bg-red-500 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-red-600 transition-all shadow-xl"
-              >
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <FilledBtn onClick={handleEndEvent} variant="danger">
                 Yes, End Registration
-              </button>
-              <button
+              </FilledBtn>
+              <FilledBtn
                 onClick={() => setShowEndModal(false)}
-                className="w-full py-5 bg-bank-bg text-bank-muted font-bold rounded-2xl hover:text-bank-cream transition-colors"
+                variant="surface"
               >
                 Go Back
-              </button>
+              </FilledBtn>
             </div>
-          </div>
-        </div>
+          </Card>
+        </ModalOverlay>
       )}
     </div>
   );
 };
-
-// --- HELPERS ---
-const StatCard = ({ icon: Icon, label, value }) => (
-  <div className="bg-bank-surface border border-bank-border p-6 rounded-[32px] flex items-center gap-6 shadow-xl">
-    <div className="p-4 bg-bank-bg rounded-2xl text-bank-accent">
-      <Icon size={28} />
-    </div>
-    <div>
-      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-bank-muted mb-1">
-        {label}
-      </p>
-      <p className="text-2xl font-bold text-bank-cream">{value}</p>
-    </div>
-  </div>
-);
-
-const ActionButton = ({ icon: Icon, label, onClick }) => (
-  <button
-    onClick={onClick}
-    className="w-full flex items-center gap-3 p-4 bg-bank-bg border border-bank-border text-bank-cream rounded-2xl font-bold text-xs uppercase tracking-widest hover:border-bank-accent hover:text-bank-accent transition-all"
-  >
-    <Icon size={18} /> {label}
-  </button>
-);
-
-const OnboardingInput = ({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-}) => (
-  <div className="flex-1 space-y-2">
-    <label className="text-[10px] font-black uppercase tracking-widest text-bank-muted ml-2">
-      {label}
-    </label>
-    <input
-      type={type}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      className="w-full p-4 bg-bank-bg border border-bank-border rounded-xl text-bank-cream font-bold outline-none focus:border-bank-accent transition-colors"
-    />
-  </div>
-);
 
 export default AdminPage;

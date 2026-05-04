@@ -17,7 +17,7 @@ const Machine = () => {
 
   // 🏛️ Consolidated Event State
   const [eventInfo, setEventInfo] = useState({
-    eventName: "KiESys Operations",
+    eventName: "DSE EVents System Operations",
     eventDate: "",
     eventStatus: "empty",
   });
@@ -30,7 +30,7 @@ const Machine = () => {
       .then((res) => res.json())
       .then((data) => {
         setEventInfo({
-          eventName: data.eventName || "KiESys Operations",
+          eventName: data.eventName || "DSE Events System Operations",
           eventDate: data.eventDate || "",
           eventStatus: data.eventStatus || "empty",
         });

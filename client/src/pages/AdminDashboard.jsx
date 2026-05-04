@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Home,
@@ -13,8 +13,6 @@ import {
   RotateCw,
   ExternalLink,
   LogOut,
-  Shield,
-  ChevronRight,
   X,
   Eye,
   EyeOff,
@@ -22,212 +20,697 @@ import {
   KeyRound,
   AlertTriangle,
 } from "lucide-react";
+import dse_new_logo from "../assets/dse_new_logo.png"; // Newly imported logo
 
 const SERVER_URL = "http://localhost:5000";
 
-// ─── Sidebar ───────────────────────────────────────────────────────────────────
-const Sidebar = ({ activePage, setActivePage, darkMode, toggleDarkMode }) => {
+// ─── Animation & Font Config ──────────────────────────────────────────────────
+const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const smooth = "cubic-bezier(0.4, 0, 0.2, 1)";
+const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+
+const t = {
+  displayMd: {
+    ...f,
+    fontSize: 36,
+    fontWeight: 900,
+    lineHeight: "40px",
+    letterSpacing: "-0.5px",
+  },
+  headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
+  titleLg: { ...f, fontSize: 20, fontWeight: 600, lineHeight: "28px" },
+  titleMd: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 500,
+    lineHeight: "24px",
+    letterSpacing: "0.15px",
+  },
+  bodyLg: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 400,
+    lineHeight: "24px",
+    letterSpacing: "0.5px",
+  },
+  bodyMd: {
+    ...f,
+    fontSize: 14,
+    fontWeight: 400,
+    lineHeight: "20px",
+    letterSpacing: "0.25px",
+  },
+  bodySm: {
+    ...f,
+    fontSize: 12,
+    fontWeight: 400,
+    lineHeight: "16px",
+    letterSpacing: "0.25px",
+  },
+  labelLg: { ...f, fontSize: 14, fontWeight: 600, lineHeight: "20px" },
+  labelSm: {
+    ...f,
+    fontSize: 11,
+    fontWeight: 700,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+  },
+};
+
+// ─── Reusable M3 UI Components ────────────────────────────────────────────────
+const Card = ({ children, style = {} }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-surface)",
+      border: "1px solid var(--color-border)",
+      borderRadius: 24,
+      boxShadow: "0 4px 16px rgba(0,0,0,0.05)",
+      display: "flex",
+      flexDirection: "column",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+const ActionBtn = ({
+  onClick,
+  children,
+  variant = "surface",
+  disabled = false,
+  style = {},
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPressed, setIsPressed] = useState(false);
+
+  let bg = "var(--color-surface)";
+  let border = "1px solid var(--color-border)";
+  let textCol = "var(--color-text)";
+
+  if (variant === "primary") {
+    bg = "var(--color-accent)";
+    border = "1px solid transparent";
+    textCol = "var(--color-bg)";
+  } else if (variant === "danger") {
+    bg = "rgba(239, 68, 68, 0.1)";
+    border = "1px solid rgba(239, 68, 68, 0.5)";
+    textCol = "#ef4444";
+  }
+
+  if (isHovered && !disabled) {
+    if (variant === "surface") {
+      bg = "var(--color-surface-hover)";
+      textCol = "var(--color-accent)";
+      border = "1px solid var(--color-accent)";
+    } else if (variant === "danger") {
+      bg = "rgba(239, 68, 68, 0.2)";
+    } else if (variant === "primary") {
+      bg = "var(--color-accent)";
+    }
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setIsPressed(false);
+      }}
+      onMouseDown={() => setIsPressed(true)}
+      onMouseUp={() => setIsPressed(false)}
+      style={{
+        padding: "10px 20px",
+        borderRadius: 100,
+        backgroundColor: bg,
+        border,
+        color: textCol,
+        cursor: disabled ? "not-allowed" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        opacity: disabled ? 0.5 : isHovered && variant === "primary" ? 0.9 : 1,
+        transform: isPressed && !disabled ? "scale(0.96)" : "scale(1)",
+        transition: `all 0.2s ${smooth}`,
+        ...t.labelLg,
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+};
+
+const M3Input = ({
+  type = "text",
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+  showToggle,
+  onToggleShow,
+}) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        padding: "14px 16px",
+        borderRadius: 16,
+        backgroundColor: "var(--color-bg)",
+        border: `1.5px solid ${focused ? "var(--color-accent)" : "var(--color-border)"}`,
+        transition: `all 0.3s ${spring}`,
+        position: "relative",
+      }}
+    >
+      <input
+        type={type}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        required
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          background: "transparent",
+          border: "none",
+          outline: "none",
+          width: "100%",
+          ...t.bodyLg,
+          color: "var(--color-text)",
+        }}
+      />
+      {showToggle !== undefined && (
+        <button
+          type="button"
+          onClick={onToggleShow}
+          style={{
+            background: "none",
+            border: "none",
+            color: "var(--color-muted)",
+            cursor: "pointer",
+            padding: 0,
+          }}
+        >
+          {showToggle ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      )}
+    </div>
+  );
+};
+
+const ModalOverlay = ({ children, onClose }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 200,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(0,0,0,0.6)",
+        backdropFilter: "blur(4px)",
+        opacity: mounted ? 1 : 0,
+        transition: "opacity 0.3s ease",
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: 420,
+          padding: 24,
+          transform: mounted
+            ? "scale(1) translateY(0)"
+            : "scale(0.95) translateY(20px)",
+          transition: `all 0.5s ${spring}`,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+// ─── Collapsable Shadcn-Style Sidebar ─────────────────────────────────────────
+const Sidebar = ({
+  activePage,
+  setActivePage,
+  isLight,
+  toggleTheme,
+  adminUser,
+  onLogout,
+}) => {
+  const [isExpanded, setIsExpanded] = useState(true);
+
   const navItems = [
-    { id: "home", icon: Home, label: "Home" },
+    { id: "home", icon: Home, label: "System Hub" },
     { id: "settings", icon: Settings, label: "Settings" },
   ];
-  const [isLight, setIsLight] = useState(false);
-  const toggleTheme = () => {
-    setIsLight(!isLight);
-    document.documentElement.classList.toggle("light-mode");
-  };
 
   return (
     <aside
-      className="fixed left-0 top-0 h-full w-16 flex flex-col items-center py-6 gap-2 z-50 border-r"
       style={{
+        // 260px expanded, 80px collapsed. Transition applies to width smoothly.
+        width: isExpanded ? 260 : 80,
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
         backgroundColor: "var(--color-surface)",
-        borderColor: "var(--color-border)",
+        borderRight: "1px solid var(--color-border)",
+        zIndex: 50,
+        flexShrink: 0,
+        transition: `width 0.4s ${spring}`,
+        overflow: "hidden",
       }}
     >
-      {/* Logo mark */}
+      {/* Sidebar Header / Logo (Clickable to toggle) */}
       <div
-        className="w-9 h-9 rounded-xl flex items-center justify-center mb-4 font-black text-xs"
+        onClick={() => setIsExpanded(!isExpanded)}
         style={{
-          backgroundColor: "var(--color-accent)",
-          color: "var(--color-bg)",
-          fontFamily: "'Roboto', sans-serif",
+          padding: "24px 20px",
+          display: "flex",
+          alignItems: "center",
+          gap: 16,
+          cursor: "pointer",
+          borderBottom: "1px solid var(--color-border)",
+          transition: "background-color 0.2s",
         }}
+        onMouseEnter={(e) =>
+          (e.currentTarget.style.backgroundColor = "var(--color-surface-hover)")
+        }
+        onMouseLeave={(e) =>
+          (e.currentTarget.style.backgroundColor = "transparent")
+        }
       >
-        KS
+        <img
+          src={dse_new_logo}
+          alt="DSE Logo"
+          style={{ width: 40, height: 40, objectFit: "contain", flexShrink: 0 }}
+        />
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            whiteSpace: "nowrap",
+            opacity: isExpanded ? 1 : 0,
+            transition: "opacity 0.2s ease",
+          }}
+        >
+          <span style={{ ...t.labelLg, color: "var(--color-text)" }}>
+            DSE (BSP)
+          </span>
+          <span style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+            Events System
+          </span>
+        </div>
       </div>
 
-      {/* Nav */}
-      <nav className="flex flex-col gap-1 flex-1">
-        {navItems.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id}
-            onClick={() => setActivePage(id)}
-            title={label}
-            className="w-10 h-10 rounded-xl flex items-center justify-center transition-all"
-            style={{
-              backgroundColor:
-                activePage === id ? "var(--color-accent)" : "transparent",
-              color:
-                activePage === id ? "var(--color-bg)" : "var(--color-muted)",
-            }}
-          >
-            <Icon size={18} />
-          </button>
-        ))}
+      {/* Navigation Links */}
+      <nav
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          padding: "24px 16px",
+        }}
+      >
+        {navItems.map(({ id, icon: Icon, label }) => {
+          const isActive = activePage === id;
+          return (
+            <button
+              key={id}
+              onClick={() => setActivePage(id)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 16,
+                padding: "12px",
+                borderRadius: 12,
+                cursor: "pointer",
+                border: "none",
+                backgroundColor: isActive
+                  ? "var(--color-surface-hover)"
+                  : "transparent",
+                color: isActive ? "var(--color-accent)" : "var(--color-muted)",
+                transition: "all 0.2s ease",
+                whiteSpace: "nowrap",
+              }}
+              onMouseEnter={(e) => {
+                if (!isActive) {
+                  e.currentTarget.style.backgroundColor =
+                    "var(--color-surface-hover)";
+                  e.currentTarget.style.color = "var(--color-text)";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isActive) {
+                  e.currentTarget.style.backgroundColor = "transparent";
+                  e.currentTarget.style.color = "var(--color-muted)";
+                }
+              }}
+              onMouseDown={(e) =>
+                (e.currentTarget.style.transform = "scale(0.98)")
+              }
+              onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 24,
+                  flexShrink: 0,
+                }}
+              >
+                <Icon size={20} />
+              </div>
+              <span
+                style={{
+                  ...t.labelLg,
+                  opacity: isExpanded ? 1 : 0,
+                  transition: "opacity 0.2s ease",
+                }}
+              >
+                {label}
+              </span>
+            </button>
+          );
+        })}
       </nav>
 
-      <button
-        onClick={toggleTheme}
-        className="w-10 h-10 rounded-xl flex items-center justify-center transition-all rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
-        style={{ color: "var(--color-muted)" }}
+      {/* Footer Area (Theme Toggle, Logout, Admin Profile) */}
+      <div
+        style={{
+          padding: "16px",
+          borderTop: "1px solid var(--color-border)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+        }}
       >
-        {isLight ? <Moon size={20} /> : <Sun size={20} />}
-      </button>
+        <button
+          onClick={toggleTheme}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+            padding: "12px",
+            borderRadius: 12,
+            cursor: "pointer",
+            border: "none",
+            backgroundColor: "transparent",
+            color: "var(--color-muted)",
+            transition: "all 0.2s ease",
+            whiteSpace: "nowrap",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor =
+              "var(--color-surface-hover)";
+            e.currentTarget.style.color = "var(--color-text)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = "transparent";
+            e.currentTarget.style.color = "var(--color-muted)";
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 24,
+              flexShrink: 0,
+            }}
+          >
+            {isLight ? <Moon size={20} /> : <Sun size={20} />}
+          </div>
+          <span
+            style={{
+              ...t.labelLg,
+              opacity: isExpanded ? 1 : 0,
+              transition: "opacity 0.2s ease",
+            }}
+          >
+            {isLight ? "Dark Mode" : "Light Mode"}
+          </span>
+        </button>
+
+        {/* User Account Info block */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            marginTop: 8,
+            padding: "8px",
+          }}
+        >
+          <div
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              flexShrink: 0,
+              backgroundColor: "var(--color-accent)",
+              color: "var(--color-bg)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              ...t.titleMd,
+              fontWeight: 700,
+            }}
+          >
+            {adminUser?.username?.[0]?.toUpperCase() || "A"}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              whiteSpace: "nowrap",
+              opacity: isExpanded ? 1 : 0,
+              transition: "opacity 0.2s ease",
+            }}
+          >
+            <span style={{ ...t.labelLg, color: "var(--color-text)" }}>
+              {adminUser?.username}
+            </span>
+            <span style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+              Administrator
+            </span>
+          </div>
+        </div>
+        <button
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+            padding: "12px",
+            borderRadius: 12,
+            cursor: "pointer",
+            border: "none",
+            backgroundColor: "transparent",
+            color: "var(--color-muted)",
+            transition: "all 0.2s ease",
+            whiteSpace: "nowrap",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = "rgba(239,68,68,0.1)";
+            e.currentTarget.style.color = "#ef4444";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = "transparent";
+            e.currentTarget.style.color = "var(--color-muted)";
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 24,
+              flexShrink: 0,
+            }}
+          >
+            <LogOut size={20} />
+          </div>
+          <span
+            style={{
+              ...t.labelLg,
+              opacity: isExpanded ? 1 : 0,
+              transition: "opacity 0.2s ease",
+            }}
+          >
+            Logout
+          </span>
+        </button>
+      </div>
     </aside>
   );
 };
 
 // ─── Stat Card ─────────────────────────────────────────────────────────────────
-const StatCard = ({ icon: Icon, label, value, accent = false }) => (
-  <div
-    className="flex items-center gap-3 px-4 py-3 rounded-2xl border"
-    style={{
-      backgroundColor: accent ? "var(--color-accent)" : "var(--color-surface)",
-      borderColor: accent ? "transparent" : "var(--color-border)",
-      color: accent ? "var(--color-bg)" : "var(--color-text)",
-      fontFamily: "'Roboto', sans-serif",
-    }}
-  >
-    <div
-      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-      style={{
-        backgroundColor: accent ? "rgba(0,0,0,0.15)" : "var(--color-bg)",
-        color: accent ? "var(--color-bg)" : "var(--color-accent)",
-      }}
-    >
-      <Icon size={18} />
-    </div>
-    <div className="min-w-0">
-      <p
-        className="text-[10px] font-bold uppercase tracking-widest leading-none truncate"
-        style={{
-          opacity: accent ? 0.75 : undefined,
-          color: accent ? "var(--color-bg)" : "var(--color-muted)",
-        }}
-      >
-        {label}
-      </p>
-      <p className="text-xl font-black leading-tight mt-0.5">{value}</p>
-    </div>
-  </div>
-);
-
-// ─── Rerun Modal ───────────────────────────────────────────────────────────────
-const RerunModal = ({ event, onClose, onConfirm, loading }) => {
-  const [allowNew, setAllowNew] = useState(true);
+const StatCard = ({ icon: Icon, label, value, delay = "0s" }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div
+      style={{
+        backgroundColor: "var(--color-surface)",
+        border: "1px solid var(--color-border)",
+        padding: "20px",
+        borderRadius: 24,
+        display: "flex",
+        alignItems: "center",
+        gap: 16,
+        boxShadow: "0 4px 16px rgba(0,0,0,0.02)",
+        opacity: mounted ? 1 : 0,
+        transform: mounted ? "translateY(0)" : "translateY(20px)",
+        transition: `all 0.5s ${spring} ${delay}`,
+      }}
+    >
       <div
-        className="w-full max-w-md rounded-3xl border p-8 shadow-2xl"
         style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-          fontFamily: "'Roboto', sans-serif",
+          padding: "14px",
+          borderRadius: 16,
+          backgroundColor: "var(--color-bg)",
+          border: "1px solid var(--color-border)",
+          color: "var(--color-accent)",
+          display: "flex",
         }}
       >
-        <div className="flex items-center justify-between mb-6">
-          <h2
-            className="text-lg font-black uppercase tracking-tight"
-            style={{ color: "var(--color-text)" }}
-          >
+        <Icon size={24} />
+      </div>
+      <div>
+        <p
+          style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 4 }}
+        >
+          {label}
+        </p>
+        <p style={{ ...t.headlineSm, color: "var(--color-text)" }}>{value}</p>
+      </div>
+    </div>
+  );
+};
+
+// ─── Modals ────────────────────────────────────────────────────────────────────
+const RerunModal = ({ event, onClose, onConfirm, loading }) => {
+  const [allowNew, setAllowNew] = useState(true);
+  return (
+    <ModalOverlay>
+      <Card style={{ padding: 32 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 24,
+          }}
+        >
+          <h2 style={{ ...t.titleLg, color: "var(--color-text)" }}>
             Reactivate Event
           </h2>
-          <button onClick={onClose} style={{ color: "var(--color-muted)" }}>
+          <button
+            onClick={onClose}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--color-muted)",
+              cursor: "pointer",
+              padding: 0,
+            }}
+          >
             <X size={20} />
           </button>
         </div>
-
         <p
-          className="text-sm font-medium mb-6"
-          style={{ color: "var(--color-muted)" }}
+          style={{ ...t.bodyMd, color: "var(--color-muted)", marginBottom: 24 }}
         >
           Reactivating{" "}
-          <span className="font-black" style={{ color: "var(--color-text)" }}>
+          <span style={{ color: "var(--color-text)", fontWeight: 600 }}>
             {event?.displayName || event?.name}
           </span>
           . Choose how previous registrations are handled.
         </p>
-
         <div
-          className="rounded-2xl p-5 mb-6"
-          style={{ backgroundColor: "var(--color-bg)" }}
+          style={{
+            backgroundColor: "var(--color-bg)",
+            padding: 20,
+            borderRadius: 16,
+            marginBottom: 24,
+          }}
         >
           <p
-            className="text-xs font-black uppercase tracking-widest mb-4"
-            style={{ color: "var(--color-muted)" }}
+            style={{
+              ...t.labelSm,
+              color: "var(--color-muted)",
+              marginBottom: 12,
+            }}
           >
             Allow new registrations?
           </p>
-          <div className="flex gap-3">
+          <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             {[true, false].map((val) => (
               <button
                 key={String(val)}
                 onClick={() => setAllowNew(val)}
-                className="flex-1 py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all"
                 style={{
+                  flex: 1,
+                  padding: "12px",
+                  borderRadius: 12,
+                  ...t.labelLg,
+                  border: "none",
+                  cursor: "pointer",
                   backgroundColor:
                     allowNew === val
                       ? "var(--color-accent)"
-                      : "var(--color-border)",
+                      : "var(--color-surface)",
                   color:
                     allowNew === val ? "var(--color-bg)" : "var(--color-muted)",
+                  border:
+                    allowNew === val
+                      ? "1px solid transparent"
+                      : "1px solid var(--color-border)",
+                  transition: `all 0.3s ${spring}`,
                 }}
               >
                 {val ? "Yes" : "No"}
               </button>
             ))}
           </div>
-          <p
-            className="text-[10px] font-bold mt-3"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <p style={{ ...t.bodySm, color: "var(--color-muted)" }}>
             {allowNew
               ? "All guests may register again in the new session."
               : "Previously registered guests will remain locked."}
           </p>
         </div>
-
-        <div className="flex gap-3">
-          <button
+        <div style={{ display: "flex", gap: 12 }}>
+          <ActionBtn
             onClick={() => onConfirm(allowNew)}
             disabled={loading}
-            className="flex-1 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--color-accent)",
-              color: "var(--color-bg)",
-            }}
+            variant="primary"
+            style={{ flex: 1 }}
           >
-            {loading ? "Processing..." : "Confirm Reactivation"}
-          </button>
-          <button
-            onClick={onClose}
-            className="px-6 py-4 rounded-2xl font-bold text-sm border transition-all"
-            style={{
-              borderColor: "var(--color-border)",
-              color: "var(--color-muted)",
-            }}
-          >
+            {loading ? "Processing..." : "Confirm"}
+          </ActionBtn>
+          <ActionBtn onClick={onClose} style={{ flex: 1 }}>
             Cancel
-          </button>
+          </ActionBtn>
         </div>
-      </div>
-    </div>
+      </Card>
+    </ModalOverlay>
   );
 };
 
-// ─── Password Modal ─────────────────────────────────────────────────────────────
 const PasswordModal = ({ username, onClose, onConfirm }) => {
   const [pw1, setPw1] = useState("");
   const [pw2, setPw2] = useState("");
@@ -245,92 +728,93 @@ const PasswordModal = ({ username, onClose, onConfirm }) => {
     setLoading(false);
   };
 
-  const inputStyle = {
-    backgroundColor: "var(--color-bg)",
-    borderColor: "var(--color-border)",
-    color: "var(--color-text)",
-    fontFamily: "'Roboto', sans-serif",
-  };
-
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div
-        className="w-full max-w-sm rounded-3xl border p-8 shadow-2xl"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-          fontFamily: "'Roboto', sans-serif",
-        }}
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2
-            className="text-lg font-black uppercase tracking-tight"
-            style={{ color: "var(--color-text)" }}
-          >
+    <ModalOverlay>
+      <Card style={{ padding: 32 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 24,
+          }}
+        >
+          <h2 style={{ ...t.titleLg, color: "var(--color-text)" }}>
             Update Password
           </h2>
-          <button onClick={onClose} style={{ color: "var(--color-muted)" }}>
+          <button
+            onClick={onClose}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--color-muted)",
+              cursor: "pointer",
+              padding: 0,
+            }}
+          >
             <X size={20} />
           </button>
         </div>
         <p
-          className="text-xs font-bold mb-6"
-          style={{ color: "var(--color-muted)" }}
+          style={{ ...t.bodyMd, color: "var(--color-muted)", marginBottom: 24 }}
         >
           Setting new password for{" "}
-          <span style={{ color: "var(--color-accent)" }}>{username}</span>
+          <span style={{ color: "var(--color-accent)", fontWeight: 600 }}>
+            {username}
+          </span>
         </p>
-
-        <div className="space-y-3 mb-4">
-          {[
-            { val: pw1, set: setPw1, label: "New Password" },
-            { val: pw2, set: setPw2, label: "Confirm Password" },
-          ].map(({ val, set, label }) => (
-            <div key={label} className="relative">
-              <input
-                type={show ? "text" : "password"}
-                placeholder={label}
-                value={val}
-                onChange={(e) => set(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:border-[var(--color-accent)] transition-colors pr-10"
-                style={inputStyle}
-              />
-              <button
-                type="button"
-                onClick={() => setShow((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2"
-                style={{ color: "var(--color-muted)" }}
-              >
-                {show ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {error && (
-          <p className="text-red-500 text-xs font-bold mb-4">{error}</p>
-        )}
-
-        <button
-          onClick={handleSubmit}
-          disabled={loading}
-          className="w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all disabled:opacity-50"
+        <div
           style={{
-            backgroundColor: "var(--color-accent)",
-            color: "var(--color-bg)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+            marginBottom: 24,
           }}
         >
+          <M3Input
+            type={show ? "text" : "password"}
+            value={pw1}
+            onChange={(e) => setPw1(e.target.value)}
+            placeholder="New Password"
+            showToggle={show}
+            onToggleShow={() => setShow(!show)}
+          />
+          <M3Input
+            type={show ? "text" : "password"}
+            value={pw2}
+            onChange={(e) => setPw2(e.target.value)}
+            placeholder="Confirm Password"
+          />
+        </div>
+        {error && (
+          <p
+            style={{
+              ...t.labelMd,
+              color: "#ef4444",
+              backgroundColor: "rgba(239,68,68,0.1)",
+              padding: "10px",
+              borderRadius: 8,
+              marginBottom: 16,
+            }}
+          >
+            {error}
+          </p>
+        )}
+        <ActionBtn
+          onClick={handleSubmit}
+          disabled={loading}
+          variant="primary"
+          style={{ width: "100%" }}
+        >
           {loading ? "Saving..." : "Update Password"}
-        </button>
-      </div>
-    </div>
+        </ActionBtn>
+      </Card>
+    </ModalOverlay>
   );
 };
 
-// ─── Remove Confirm Modal ──────────────────────────────────────────────────────
 const RemoveModal = ({ username, onClose, onConfirm }) => {
   const [loading, setLoading] = useState(false);
-
   const handleConfirm = async () => {
     setLoading(true);
     await onConfirm(username);
@@ -338,59 +822,53 @@ const RemoveModal = ({ username, onClose, onConfirm }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div
-        className="w-full max-w-sm rounded-3xl border p-8 shadow-2xl text-center"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-          fontFamily: "'Roboto', sans-serif",
-        }}
-      >
+    <ModalOverlay>
+      <Card style={{ padding: 32, textAlign: "center" }}>
         <div
-          className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-5"
-          style={{ backgroundColor: "rgba(239,68,68,0.1)", color: "#ef4444" }}
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: "50%",
+            backgroundColor: "rgba(239,68,68,0.1)",
+            color: "#ef4444",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 24px",
+          }}
         >
-          <AlertTriangle size={28} />
+          <AlertTriangle size={32} />
         </div>
         <h2
-          className="text-lg font-black uppercase tracking-tight mb-2"
-          style={{ color: "var(--color-text)" }}
+          style={{ ...t.titleLg, color: "var(--color-text)", marginBottom: 12 }}
         >
           Remove Admin?
         </h2>
         <p
-          className="text-sm font-medium mb-8"
-          style={{ color: "var(--color-muted)" }}
+          style={{ ...t.bodyMd, color: "var(--color-muted)", marginBottom: 32 }}
         >
           Are you sure you want to remove{" "}
-          <span className="font-black text-red-400">{username}</span>? This
-          action cannot be undone.
+          <span style={{ color: "#ef4444", fontWeight: 600 }}>{username}</span>?
+          This action cannot be undone.
         </p>
-        <div className="flex gap-3">
-          <button
+        <div style={{ display: "flex", gap: 12 }}>
+          <ActionBtn
             onClick={handleConfirm}
             disabled={loading}
-            className="flex-1 py-4 rounded-2xl font-black text-sm uppercase tracking-wider disabled:opacity-50 transition-all"
-            style={{ backgroundColor: "#ef4444", color: "#fff" }}
+            variant="danger"
+            style={{ flex: 1 }}
           >
             {loading ? "Removing..." : "Yes, Remove"}
-          </button>
-          <button
-            onClick={onClose}
-            className="flex-1 py-4 rounded-2xl font-bold text-sm border transition-all"
-            style={{
-              borderColor: "var(--color-border)",
-              color: "var(--color-muted)",
-            }}
-          >
+          </ActionBtn>
+          <ActionBtn onClick={onClose} style={{ flex: 1 }}>
             Cancel
-          </button>
+          </ActionBtn>
         </div>
-      </div>
-    </div>
+      </Card>
+    </ModalOverlay>
   );
 };
+
 const AddAdminModal = ({ onClose, onConfirm }) => {
   const [username, setUsername] = useState("");
   const [pw1, setPw1] = useState("");
@@ -403,109 +881,99 @@ const AddAdminModal = ({ onClose, onConfirm }) => {
     if (!username.trim()) return setError("Username is required.");
     if (!pw1 || !pw2) return setError("Both password fields are required.");
     if (pw1 !== pw2) return setError("Passwords do not match.");
-    if (pw1.length < 6) return setError("Minimum 6 characters for password.");
-
+    if (pw1.length < 6) return setError("Minimum 6 characters.");
     setError("");
     setLoading(true);
     await onConfirm(username.trim(), pw1);
     setLoading(false);
   };
 
-  const inputStyle = {
-    backgroundColor: "var(--color-bg)",
-    borderColor: "var(--color-border)",
-    color: "var(--color-text-base)",
-    fontFamily: "'Roboto', sans-serif",
-  };
-
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-sm rounded-[32px] border p-8 shadow-2xl animate-in zoom-in-95 duration-300"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-          fontFamily: "'Roboto', sans-serif",
-        }}
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2
-            className="text-lg font-black uppercase tracking-tight"
-            style={{ color: "var(--color-text-base)" }}
-          >
+    <ModalOverlay>
+      <Card style={{ padding: 32 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 24,
+          }}
+        >
+          <h2 style={{ ...t.titleLg, color: "var(--color-text)" }}>
             Add New Admin
           </h2>
           <button
             onClick={onClose}
-            className="hover:opacity-70 transition-opacity"
-            style={{ color: "var(--color-text-muted)" }}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--color-muted)",
+              cursor: "pointer",
+              padding: 0,
+            }}
           >
             <X size={20} />
           </button>
         </div>
-
         <p
-          className="text-xs font-bold mb-6"
-          style={{ color: "var(--color-text-muted)" }}
+          style={{ ...t.bodyMd, color: "var(--color-muted)", marginBottom: 24 }}
         >
           Create a new administrator account with full system access.
         </p>
-
-        <div className="space-y-3 mb-4">
-          <input
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+            marginBottom: 24,
+          }}
+        >
+          <M3Input
             type="text"
-            placeholder="Username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            placeholder="Username"
             autoFocus
-            className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:border-[var(--color-accent)] transition-colors placeholder:opacity-50"
-            style={inputStyle}
           />
-
-          {[
-            { val: pw1, set: setPw1, label: "Password" },
-            { val: pw2, set: setPw2, label: "Confirm Password" },
-          ].map(({ val, set, label }) => (
-            <div key={label} className="relative">
-              <input
-                type={show ? "text" : "password"}
-                placeholder={label}
-                value={val}
-                onChange={(e) => set(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:border-[var(--color-accent)] transition-colors pr-10 placeholder:opacity-50"
-                style={inputStyle}
-              />
-              <button
-                type="button"
-                onClick={() => setShow((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 hover:opacity-70 transition-opacity"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                {show ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
-          ))}
+          <M3Input
+            type={show ? "text" : "password"}
+            value={pw1}
+            onChange={(e) => setPw1(e.target.value)}
+            placeholder="Password"
+            showToggle={show}
+            onToggleShow={() => setShow(!show)}
+          />
+          <M3Input
+            type={show ? "text" : "password"}
+            value={pw2}
+            onChange={(e) => setPw2(e.target.value)}
+            placeholder="Confirm Password"
+          />
         </div>
-
         {error && (
-          <p className="text-red-500 text-xs font-bold mb-4 bg-red-500/10 p-2 rounded-lg border border-red-500/20">
+          <p
+            style={{
+              ...t.labelMd,
+              color: "#ef4444",
+              backgroundColor: "rgba(239,68,68,0.1)",
+              padding: "10px",
+              borderRadius: 8,
+              marginBottom: 16,
+            }}
+          >
             {error}
           </p>
         )}
-
-        <button
+        <ActionBtn
           onClick={handleSubmit}
           disabled={loading}
-          className="w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all disabled:opacity-50 active:scale-[0.98] shadow-lg mt-2"
-          style={{
-            backgroundColor: "var(--color-accent)",
-            color: "var(--color-bg)",
-          }}
+          variant="primary"
+          style={{ width: "100%" }}
         >
           {loading ? "Creating..." : "Create Account"}
-        </button>
-      </div>
-    </div>
+        </ActionBtn>
+      </Card>
+    </ModalOverlay>
   );
 };
 
@@ -521,11 +989,10 @@ const SettingsPage = () => {
       .then((r) => r.json())
       .then(setUsers)
       .catch(console.error);
-
   useEffect(() => {
     fetchUsers();
   }, []);
-  // 👇 2. ADD THE HANDLER FUNCTION
+
   const handleAddAdmin = async (newUsername, newPassword) => {
     try {
       const res = await fetch(`${SERVER_URL}/api/admin/create`, {
@@ -533,16 +1000,11 @@ const SettingsPage = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: newUsername, password: newPassword }),
       });
-      const data = await res.json();
-
       if (res.ok) {
-        setIsAddModalOpen(false); // Close the modal
-        fetchUsers(); // Refresh the table to show the new user
-      } else {
-        alert(data.error || "Failed to create new admin.");
-      }
+        setIsAddModalOpen(false);
+        fetchUsers();
+      } else alert((await res.json()).error || "Failed to create new admin.");
     } catch (err) {
-      console.error(err);
       alert("Network Error: Could not reach the server.");
     }
   };
@@ -556,9 +1018,7 @@ const SettingsPage = () => {
     if (res.ok) {
       setPasswordTarget(null);
       alert("Password updated successfully.");
-    } else {
-      alert("Failed to update password.");
-    }
+    } else alert("Failed to update password.");
   };
 
   const handleRemove = async (username) => {
@@ -567,147 +1027,188 @@ const SettingsPage = () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username }),
     });
-    const data = await res.json();
     if (res.ok) {
       setRemoveTarget(null);
       fetchUsers();
-    } else {
-      alert(data.error || "Failed to remove user.");
-    }
-  };
-
-  const cellStyle = {
-    color: "var(--color-muted)",
-    borderColor: "var(--color-border)",
-    fontFamily: "'Roboto', sans-serif",
+    } else alert((await res.json()).error || "Failed to remove user.");
   };
 
   return (
-    <div className="min-h-full" style={{ fontFamily: "'Roboto', sans-serif" }}>
-      {/* 👇 3. UPDATE THE HEADER TO INCLUDE THE BUTTON */}
-      <div className="flex items-center justify-between mb-6">
+    <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+        }}
+      >
         <div>
           <h1
-            className="text-2xl font-black uppercase tracking-tight mb-1"
-            style={{ color: "var(--color-text-base)" }}
+            style={{
+              ...t.displayMd,
+              color: "var(--color-text)",
+              marginBottom: 8,
+            }}
           >
             Settings
           </h1>
-          <p
-            className="text-xs font-bold"
-            style={{ color: "var(--color-text-muted)" }}
-          >
+          <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
             Manage administrator accounts
           </p>
         </div>
-
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm uppercase tracking-widest transition-all active:scale-[0.98] shadow-sm hover:opacity-90"
-          style={{
-            backgroundColor: "var(--color-accent)",
-            color: "var(--color-bg)",
-          }}
-        >
-          <UserPlus size={16} /> Add Admin
-        </button>
+        <ActionBtn onClick={() => setIsAddModalOpen(true)} variant="primary">
+          <UserPlus size={18} /> Add Admin
+        </ActionBtn>
       </div>
 
-      <div
-        className="rounded-2xl border overflow-hidden"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-        }}
-      >
-        {/* Table header */}
+      <Card style={{ padding: 0, overflow: "hidden" }}>
         <div
-          className="flex px-6 py-3 border-b"
           style={{
-            borderColor: "var(--color-border)",
+            display: "flex",
+            padding: "16px 24px",
             backgroundColor: "var(--color-bg)",
+            borderBottom: "1px solid var(--color-border)",
           }}
         >
-          <p
-            className="flex-1 text-[10px] font-black uppercase tracking-widest"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <p style={{ flex: 1, ...t.labelSm, color: "var(--color-muted)" }}>
             Username
           </p>
           <p
-            className="w-48 text-[10px] font-black uppercase tracking-widest text-right"
-            style={{ color: "var(--color-muted)" }}
+            style={{
+              width: 180,
+              textAlign: "right",
+              ...t.labelSm,
+              color: "var(--color-muted)",
+            }}
           >
             Actions
           </p>
         </div>
-
-        {/* Rows */}
-        {users.length === 0 ? (
-          <div
-            className="px-6 py-10 text-center text-sm font-medium"
-            style={{ color: "var(--color-muted)" }}
-          >
-            No admin accounts found.
-          </div>
-        ) : (
-          users.map((u, i) => (
-            <div
-              key={u.id}
-              className="flex items-center px-6 py-4 border-b last:border-0"
-              style={{ borderColor: "var(--color-border)" }}
+        <div>
+          {users.length === 0 ? (
+            <p
+              style={{
+                textAlign: "center",
+                padding: 40,
+                ...t.bodyMd,
+                color: "var(--color-muted)",
+              }}
             >
-              <div className="flex-1 flex items-center gap-3">
+              No admin accounts found.
+            </p>
+          ) : (
+            users.map((u, i) => (
+              <div
+                key={u.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  padding: "16px 24px",
+                  borderBottom:
+                    i === users.length - 1
+                      ? "none"
+                      : "1px solid var(--color-border)",
+                  transition: `background-color 0.2s ease`,
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.backgroundColor =
+                    "var(--color-surface-hover)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.backgroundColor = "transparent")
+                }
+              >
                 <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black"
                   style={{
-                    backgroundColor: "var(--color-accent)",
-                    color: "var(--color-bg)",
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 16,
                   }}
                 >
-                  {u.username[0].toUpperCase()}
+                  <div
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: "rgba(0,0,0,0.05)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "var(--color-text)",
+                      ...t.titleLg,
+                    }}
+                  >
+                    {u.username[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                      {u.username}
+                    </p>
+                    <p style={{ ...t.bodySm, color: "var(--color-muted)" }}>
+                      Created {new Date(u.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p
-                    className="font-bold text-sm"
-                    style={{ color: "var(--color-text)" }}
+                <div
+                  style={{
+                    width: 180,
+                    display: "flex",
+                    gap: 12,
+                    justifyContent: "flex-end",
+                  }}
+                >
+                  <button
+                    onClick={() => setPasswordTarget(u.username)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "var(--color-muted)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      ...t.labelMd,
+                      transition: "color 0.2s",
+                    }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.color = "var(--color-accent)")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.color = "var(--color-muted)")
+                    }
                   >
-                    {u.username}
-                  </p>
-                  <p
-                    className="text-[10px] font-medium"
-                    style={{ color: "var(--color-muted)" }}
+                    <KeyRound size={14} /> Update
+                  </button>
+                  <button
+                    onClick={() => setRemoveTarget(u.username)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "var(--color-muted)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      ...t.labelMd,
+                      transition: "color 0.2s",
+                    }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.color = "#ef4444")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.color = "var(--color-muted)")
+                    }
                   >
-                    Created {new Date(u.created_at).toLocaleDateString()}
-                  </p>
+                    <Trash2 size={14} /> Remove
+                  </button>
                 </div>
               </div>
-              <div className="w-48 flex gap-2 justify-end">
-                <button
-                  onClick={() => setPasswordTarget(u.username)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-                  style={{
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-muted)",
-                  }}
-                >
-                  <KeyRound size={12} /> Update
-                </button>
-                <button
-                  onClick={() => setRemoveTarget(u.username)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all hover:border-red-500 hover:text-red-500"
-                  style={{
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-muted)",
-                  }}
-                >
-                  <Trash2 size={12} /> Remove
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+            ))
+          )}
+        </div>
+      </Card>
+
       {isAddModalOpen && (
         <AddAdminModal
           onClose={() => setIsAddModalOpen(false)}
@@ -744,16 +1245,15 @@ const HomePage = ({ navigate }) => {
   const [rerunLoading, setRerunLoading] = useState(false);
 
   useEffect(() => {
-    // Fetch old events
     fetch(`${SERVER_URL}/api/admin/old-events`)
       .then((r) => r.json())
       .then((data) => {
         const events = data.events || [];
         setOldEvents(events);
         setGlobalStats((prev) => ({ ...prev, totalEvents: events.length }));
-      });
+      })
+      .catch(console.error);
 
-    // Fetch stats for all-time guests and turnout
     fetch(`${SERVER_URL}/api/admin/stats`)
       .then((r) => r.json())
       .then((data) => {
@@ -762,7 +1262,8 @@ const HomePage = ({ navigate }) => {
           allTimeGuests: data.attendees ?? 0,
           avgTurnout: data.percentQuota != null ? `${data.percentQuota}%` : "—",
         }));
-      });
+      })
+      .catch(console.error);
   }, []);
 
   const handleConfirmRerun = async (allowNew) => {
@@ -777,12 +1278,8 @@ const HomePage = ({ navigate }) => {
           allowNewRegistrations: allowNew,
         }),
       });
-      if (res.ok) {
-        navigate("/admin/event-monitor");
-      } else {
-        const err = await res.json();
-        alert(err.error || "Rerun failed.");
-      }
+      if (res.ok) navigate("/admin/event-monitor");
+      else alert((await res.json()).error || "Rerun failed.");
     } catch {
       alert("Server connection failed.");
     } finally {
@@ -791,39 +1288,27 @@ const HomePage = ({ navigate }) => {
     }
   };
 
-  const statsCards = [
-    {
-      icon: Calendar,
-      label: "Total Events Hosted",
-      value: globalStats.totalEvents,
-    },
-    {
-      icon: Users,
-      label: "All-Time Guests",
-      value: globalStats.allTimeGuests,
-    },
-    {
-      icon: BarChart2,
-      label: "Avg Turnout Rate",
-      value: globalStats.avgTurnout,
-    },
-  ];
-
   return (
-    <div className="space-y-5" style={{ fontFamily: "'Roboto', sans-serif" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {/* Row 1: Title */}
-      <div className="flex items-center justify-between">
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+        }}
+      >
         <div>
           <h1
-            className="text-2xl font-black uppercase tracking-tight leading-none"
-            style={{ color: "var(--color-text)" }}
+            style={{
+              ...t.displayMd,
+              color: "var(--color-text)",
+              marginBottom: 8,
+            }}
           >
             System Hub
           </h1>
-          <p
-            className="text-xs font-medium mt-1"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
             {new Date().toLocaleDateString("en-US", {
               weekday: "long",
               year: "numeric",
@@ -835,36 +1320,81 @@ const HomePage = ({ navigate }) => {
       </div>
 
       {/* Row 2: Stat cards + Start New Event */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {statsCards.map((card) => (
-          <StatCard key={card.label} {...card} />
-        ))}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: 24,
+        }}
+      >
+        <StatCard
+          icon={Calendar}
+          label="Total Events Hosted"
+          value={globalStats.totalEvents}
+          delay="0s"
+        />
+        <StatCard
+          icon={Users}
+          label="All-Time Guests"
+          value={globalStats.allTimeGuests}
+          delay="0.1s"
+        />
+        <StatCard
+          icon={BarChart2}
+          label="Avg Turnout Rate"
+          value={globalStats.avgTurnout}
+          delay="0.2s"
+        />
 
-        {/* Start New Event — accent card */}
         <button
           onClick={() => navigate("/admin/setup")}
-          className="flex items-center gap-3 px-4 py-3 rounded-2xl border transition-all hover:scale-[1.02] active:scale-95"
           style={{
             backgroundColor: "var(--color-accent)",
-            borderColor: "transparent",
-            color: "var(--color-bg)",
-            fontFamily: "'Roboto', sans-serif",
+            border: "none",
+            padding: "20px",
+            borderRadius: 24,
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
+            cursor: "pointer",
+            textAlign: "left",
+            transition: `all 0.3s ${spring}`,
           }}
+          onMouseEnter={(e) =>
+            (e.currentTarget.style.transform = "translateY(-4px)")
+          }
+          onMouseLeave={(e) =>
+            (e.currentTarget.style.transform = "translateY(0)")
+          }
+          onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.96)")}
+          onMouseUp={(e) =>
+            (e.currentTarget.style.transform = "translateY(-4px)")
+          }
         >
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: "rgba(0,0,0,0.15)" }}
+            style={{
+              padding: "14px",
+              borderRadius: 16,
+              backgroundColor: "rgba(0,0,0,0.15)",
+              color: "var(--color-bg)",
+              display: "flex",
+            }}
           >
-            <PlusCircle size={18} />
+            <PlusCircle size={24} />
           </div>
-          <div className="text-left min-w-0">
+          <div>
             <p
-              className="text-[10px] font-bold uppercase tracking-widest leading-none"
-              style={{ opacity: 0.75 }}
+              style={{
+                ...t.labelSm,
+                color: "var(--color-bg)",
+                opacity: 0.8,
+                marginBottom: 4,
+              }}
             >
               Quick Action
             </p>
-            <p className="text-lg font-black leading-tight mt-0.5">
+            <p style={{ ...t.headlineSm, color: "var(--color-bg)" }}>
               Start Event
             </p>
           </div>
@@ -872,91 +1402,128 @@ const HomePage = ({ navigate }) => {
       </div>
 
       {/* Row 3: Previous Events Table */}
-      <div
-        className="rounded-2xl border overflow-hidden"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-        }}
-      >
-        {/* Table header row */}
+      <Card style={{ padding: 0, overflow: "hidden" }}>
         <div
-          className="flex items-center px-6 py-3 border-b"
           style={{
-            borderColor: "var(--color-border)",
+            display: "flex",
+            padding: "16px 24px",
             backgroundColor: "var(--color-bg)",
+            borderBottom: "1px solid var(--color-border)",
           }}
         >
-          <p
-            className="flex-1 text-[10px] font-black uppercase tracking-widest"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <p style={{ flex: 1, ...t.labelSm, color: "var(--color-muted)" }}>
             Event Name
           </p>
-          <p
-            className="w-36 text-[10px] font-black uppercase tracking-widest"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <p style={{ width: 140, ...t.labelSm, color: "var(--color-muted)" }}>
             Event Date
           </p>
           <p
-            className="w-44 text-[10px] font-black uppercase tracking-widest text-right"
-            style={{ color: "var(--color-muted)" }}
+            style={{
+              width: 180,
+              textAlign: "right",
+              ...t.labelSm,
+              color: "var(--color-muted)",
+            }}
           >
             Actions
           </p>
         </div>
-
-        {/* Table body */}
-        <div
-          className="max-h-[380px] overflow-y-auto divide-y"
-          style={{ borderColor: "var(--color-border)" }}
-        >
+        <div style={{ maxHeight: 400, overflowY: "auto" }}>
           {oldEvents.length === 0 ? (
-            <div
-              className="px-6 py-12 text-center text-sm font-medium"
-              style={{ color: "var(--color-muted)" }}
+            <p
+              style={{
+                textAlign: "center",
+                padding: 40,
+                ...t.bodyMd,
+                color: "var(--color-muted)",
+              }}
             >
               No previous events found.
-            </div>
+            </p>
           ) : (
-            oldEvents.map((ev, idx) => (
+            oldEvents.map((ev, i) => (
               <div
-                key={idx}
-                className="flex items-center px-6 py-4 hover:bg-[var(--color-hover,rgba(255,255,255,0.03))] transition-colors"
+                key={i}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  padding: "16px 24px",
+                  borderBottom:
+                    i === oldEvents.length - 1
+                      ? "none"
+                      : "1px solid var(--color-border)",
+                  transition: `background-color 0.2s ease`,
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.backgroundColor =
+                    "var(--color-surface-hover)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.backgroundColor = "transparent")
+                }
               >
-                <div className="flex-1 min-w-0 pr-4">
+                <div style={{ flex: 1, overflow: "hidden", paddingRight: 16 }}>
                   <p
-                    className="font-bold text-sm truncate"
-                    style={{ color: "var(--color-text)" }}
+                    style={{
+                      ...t.titleMd,
+                      color: "var(--color-text)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
                   >
                     {ev.displayName || ev.name}
                   </p>
                   <p
-                    className="text-[10px] font-medium font-mono mt-0.5"
-                    style={{ color: "var(--color-muted)" }}
+                    style={{
+                      ...t.bodySm,
+                      color: "var(--color-muted)",
+                      fontFamily: "monospace",
+                    }}
                   >
                     {ev.name}
                   </p>
                 </div>
                 <div
-                  className="w-36 text-sm font-medium"
-                  style={{ color: "var(--color-muted)" }}
+                  style={{
+                    width: 140,
+                    ...t.bodyMd,
+                    color: "var(--color-muted)",
+                  }}
                 >
                   {ev.eventDate && ev.eventDate !== "Unknown"
                     ? ev.eventDate
                     : new Date(ev.createdAt).toLocaleDateString()}
                 </div>
-                <div className="w-44 flex gap-2 justify-end">
+                <div
+                  style={{
+                    width: 180,
+                    display: "flex",
+                    gap: 12,
+                    justifyContent: "flex-end",
+                  }}
+                >
                   <button
                     onClick={() => setRerunTarget(ev)}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                     style={{
-                      borderColor: "var(--color-border)",
+                      background: "none",
+                      border: "none",
                       color: "var(--color-muted)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      ...t.labelMd,
+                      transition: "color 0.2s",
                     }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.color = "var(--color-accent)")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.color = "var(--color-muted)")
+                    }
                   >
-                    <RotateCw size={12} /> Reactivate
+                    <RotateCw size={14} /> Reactivate
                   </button>
                   <button
                     onClick={() =>
@@ -964,20 +1531,32 @@ const HomePage = ({ navigate }) => {
                         `/admin/event-monitor?event=${encodeURIComponent(ev.name)}&readonly=true`,
                       )
                     }
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                     style={{
-                      borderColor: "var(--color-border)",
+                      background: "none",
+                      border: "none",
                       color: "var(--color-muted)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      ...t.labelMd,
+                      transition: "color 0.2s",
                     }}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.color = "var(--color-accent)")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.color = "var(--color-muted)")
+                    }
                   >
-                    <ExternalLink size={12} /> Report
+                    <ExternalLink size={14} /> Report
                   </button>
                 </div>
               </div>
             ))
           )}
         </div>
-      </div>
+      </Card>
 
       {rerunTarget && (
         <RerunModal
@@ -995,7 +1574,7 @@ const HomePage = ({ navigate }) => {
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const [activePage, setActivePage] = useState("home");
-  const [darkMode, setDarkMode] = useState(true);
+  const [isLight, setIsLight] = useState(false);
   const [adminUser, setAdminUser] = useState(null);
 
   useEffect(() => {
@@ -1004,80 +1583,49 @@ const AdminDashboard = () => {
     else setAdminUser(JSON.parse(user));
   }, [navigate]);
 
-  const toggleDarkMode = () => setDarkMode((d) => !d);
+  const toggleTheme = () => {
+    setIsLight(!isLight);
+    document.documentElement.classList.toggle("light-mode");
+  };
+
+  const handleLogout = () => {
+    localStorage.clear();
+    navigate("/admin");
+  };
 
   return (
     <div
-      className="min-h-screen flex"
       style={{
+        height: "100vh",
+        display: "flex",
         backgroundColor: "var(--color-bg)",
-        fontFamily: "'Roboto', sans-serif",
+        ...f,
+        overflow: "hidden",
       }}
     >
       <Sidebar
         activePage={activePage}
         setActivePage={setActivePage}
-        darkMode={darkMode}
-        toggleDarkMode={toggleDarkMode}
+        isLight={isLight}
+        toggleTheme={toggleTheme}
+        adminUser={adminUser}
+        onLogout={handleLogout}
       />
 
-      {/* Main content — offset by sidebar width (w-16 = 64px) */}
-      <main className="flex-1 ml-16 min-h-screen flex flex-col">
-        {/* Top bar */}
-        <div
-          className="flex items-center justify-between px-8 py-4 border-b sticky top-0 z-40"
-          style={{
-            backgroundColor: "var(--color-surface)",
-            borderColor: "var(--color-border)",
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="text-[10px] font-black uppercase tracking-widest"
-              style={{ color: "var(--color-muted)" }}
-            >
-              {activePage === "home" ? "System Hub" : "Settings"}
-            </span>
+      <main
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+      >
+        {/* Main scrollable content area taking up the full remaining screen */}
+        <div style={{ flex: 1, overflowY: "auto", padding: "56px 40px" }}>
+          <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+            {activePage === "home" && <HomePage navigate={navigate} />}
+            {activePage === "settings" && <SettingsPage />}
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black"
-                style={{
-                  backgroundColor: "var(--color-accent)",
-                  color: "var(--color-bg)",
-                }}
-              >
-                {adminUser?.username?.[0]?.toUpperCase() || "A"}
-              </div>
-              <span
-                className="text-xs font-bold"
-                style={{ color: "var(--color-muted)" }}
-              >
-                {adminUser?.username}
-              </span>
-            </div>
-            <button
-              onClick={() => {
-                localStorage.clear();
-                navigate("/admin");
-              }}
-              className="p-2 rounded-xl border transition-all hover:border-red-500 hover:text-red-500"
-              style={{
-                borderColor: "var(--color-border)",
-                color: "var(--color-muted)",
-              }}
-              title="Logout"
-            >
-              <LogOut size={14} />
-            </button>
-          </div>
-        </div>
-
-        {/* Page content */}
-        <div className="flex-1 p-8">
-          {activePage === "home" && <HomePage navigate={navigate} />}
-          {activePage === "settings" && <SettingsPage />}
         </div>
       </main>
     </div>

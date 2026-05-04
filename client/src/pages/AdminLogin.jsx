@@ -2,13 +2,198 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Lock, User, Loader2 } from "lucide-react";
 import { SERVER_URL } from "../config/server";
-import CreateAdmin from "./CreateAdmin";
 
+// ─── Animation Config ─────────────────────────────────────────────────────────
+const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+
+// ─── Typography scale (Material 3) ───────────────────────────────────────────
+const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+
+const t = {
+  headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
+  titleLg: { ...f, fontSize: 22, fontWeight: 500, lineHeight: "28px" },
+  titleMd: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 500,
+    lineHeight: "24px",
+    letterSpacing: "0.15px",
+  },
+  bodyLg: {
+    ...f,
+    fontSize: 16,
+    fontWeight: 400,
+    lineHeight: "24px",
+    letterSpacing: "0.5px",
+  },
+  bodyMd: {
+    ...f,
+    fontSize: 14,
+    fontWeight: 400,
+    lineHeight: "20px",
+    letterSpacing: "0.25px",
+  },
+  labelLg: {
+    ...f,
+    fontSize: 14,
+    fontWeight: 500,
+    lineHeight: "20px",
+    letterSpacing: "0.1px",
+  },
+  labelMd: {
+    ...f,
+    fontSize: 12,
+    fontWeight: 500,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+  },
+  labelSm: {
+    ...f,
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: "16px",
+    letterSpacing: "0.5px",
+    textTransform: "uppercase",
+  },
+};
+
+// ─── M3 Animated Surface Card ────────────────────────────────────────────────
+const Card = ({ children, style = {}, maxWidth = 420 }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--color-surface)",
+        border: "1px solid var(--color-border)",
+        borderRadius: 24,
+        padding: "40px 32px",
+        width: "100%",
+        maxWidth,
+        margin: "auto",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
+        // Spring Mount Animation
+        opacity: mounted ? 1 : 0,
+        transform: mounted
+          ? "translateY(0) scale(1)"
+          : "translateY(20px) scale(0.95)",
+        transition: `opacity 0.3s ease, transform 0.6s ${spring}`,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+};
+
+// ─── M3 Animated Input Field ──────────────────────────────────────────────────
+const M3Input = ({
+  icon: Icon,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  autoFocus,
+}) => {
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        padding: "14px 16px",
+        borderRadius: 16,
+        backgroundColor: "var(--color-bg)",
+        border: `1.5px solid ${focused ? "var(--color-accent)" : "var(--color-border)"}`,
+        transition: `all 0.3s ${spring}`,
+      }}
+    >
+      {Icon && (
+        <Icon
+          size={18}
+          style={{
+            color: focused ? "var(--color-accent)" : "var(--color-muted)",
+            flexShrink: 0,
+            pointerEvents: "none",
+            transition: `color 0.3s ease`,
+          }}
+        />
+      )}
+      <input
+        type={type}
+        value={value}
+        required
+        onChange={onChange}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          background: "transparent",
+          border: "none",
+          outline: "none",
+          width: "100%",
+          ...t.bodyLg,
+          color: "var(--color-text)",
+          WebkitAppRegion: "no-drag", // Prevents Electron drag interference
+        }}
+      />
+    </div>
+  );
+};
+
+// ─── M3 Animated Filled Button ────────────────────────────────────────────────
+const FilledBtn = ({
+  onClick,
+  children,
+  disabled = false,
+  loading = false,
+  style = {},
+}) => {
+  const [isPressed, setIsPressed] = useState(false);
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled || loading}
+      onMouseDown={() => !disabled && setIsPressed(true)}
+      onMouseUp={() => setIsPressed(false)}
+      onMouseLeave={() => setIsPressed(false)}
+      style={{
+        width: "100%",
+        marginTop: 8, // Tighter margin for the form
+        padding: "12px 24px",
+        borderRadius: 100,
+        border: "none",
+        backgroundColor:
+          disabled || loading ? "var(--color-border)" : "var(--color-accent)",
+        color: disabled || loading ? "var(--color-muted)" : "var(--color-bg)",
+        cursor: disabled || loading ? "not-allowed" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        transform: isPressed ? "scale(0.97)" : "scale(1)",
+        transition: `transform 0.3s ${spring}, background-color 0.2s, opacity 0.2s`,
+        ...t.labelLg,
+        ...style,
+      }}
+    >
+      {loading ? <Loader2 size={18} className="animate-spin" /> : children}
+    </button>
+  );
+};
+
+// ─── Main Component ───────────────────────────────────────────────────────────
 const AdminLogin = () => {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   // ─── SETUP GUARD: CHECK IF ANY ADMINS EXIST ─────────────
   useEffect(() => {
@@ -17,8 +202,7 @@ const AdminLogin = () => {
       .then((data) => {
         // If the database has 0 admins, force them to the creation page
         if (data.isSetup === false) {
-          // Note: Make sure this matches your actual route for account creation!
-          navigate("/CreateAdmin");
+          navigate("/createadmin");
         }
       })
       .catch((err) => console.error("Setup check failed:", err));
@@ -27,6 +211,7 @@ const AdminLogin = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
     try {
       const res = await fetch(`${SERVER_URL}/api/admin/login`, {
@@ -42,9 +227,11 @@ const AdminLogin = () => {
         );
         // 🎯 Route updated to match the new 3-State Architecture
         navigate("/admin/dashboard");
-      } else alert(data.error || "Authentication Failed.");
+      } else {
+        setError(data.error || "Authentication Failed.");
+      }
     } catch (err) {
-      alert("Server connection failed.");
+      setError("Server connection failed.");
     } finally {
       setLoading(false);
     }
@@ -52,79 +239,122 @@ const AdminLogin = () => {
 
   return (
     <div
-      style={{ fontFamily: "'Roboto', sans-serif" }}
-      className="min-h-screen bg-ky-bg flex items-center justify-center p-6 text-ky-text"
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "var(--color-bg)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+        ...f,
+      }}
     >
-      <div className="w-full max-w-md bg-ky-surface border border-ky-border rounded-[32px] p-10 shadow-xl animate-in fade-in zoom-in-95 duration-500">
+      <Card>
         {/* HEADER SECTION */}
-        <div className="text-center mb-10">
-          <div className="w-16 h-16 bg-ky-button-primary/10 border border-ky-button-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-5 text-ky-button-primary shadow-sm">
-            <ShieldCheck size={32} />
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: 20, // Squircle shape
+              backgroundColor: "var(--color-surface-hover)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 20px",
+            }}
+          >
+            <ShieldCheck size={36} style={{ color: "var(--color-accent)" }} />
           </div>
-          <h1 className="text-3xl font-black uppercase tracking-tight">
-            KiESys Access
+          <h1
+            style={{
+              ...t.headlineSm,
+              color: "var(--color-text)",
+              marginBottom: 4,
+            }}
+          >
+            DSE Events System
           </h1>
-          <p className="text-ky-muted text-xs font-bold uppercase tracking-widest mt-2">
-            Administrator Verification
+          <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+            Admin Login
           </p>
         </div>
 
         {/* AUTH FORM */}
-        <form onSubmit={handleLogin} className="space-y-5">
-          <div className="relative">
-            {/* ADDED: pointer-events-none so clicks pass straight through the icon */}
-            <User
-              className="absolute left-4 top-4 text-ky-muted pointer-events-none"
-              size={18}
-            />
-            <input
-              type="text"
-              required
-              placeholder="Username"
-              // ADDED: style to prevent Electron drag interference
-              style={{ WebkitAppRegion: "no-drag" }}
-              className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </div>
+        <form
+          onSubmit={handleLogin}
+          style={{ display: "flex", flexDirection: "column", gap: 20 }}
+        >
+          {/* Error Message */}
+          {error && (
+            <div
+              style={{
+                padding: "12px 16px",
+                borderRadius: 12,
+                backgroundColor: "rgba(239, 68, 68, 0.1)", // Light Red
+                border: "1px solid rgba(239, 68, 68, 0.3)",
+                color: "#ef4444",
+                ...t.labelMd,
+                textAlign: "center",
+              }}
+            >
+              {error}
+            </div>
+          )}
 
-          <div className="relative">
-            {/* ADDED: pointer-events-none */}
-            <Lock
-              className="absolute left-4 top-4 text-ky-muted pointer-events-none"
-              size={18}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <M3Input
+              icon={User}
+              type="text"
+              placeholder="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoFocus
             />
-            <input
+
+            <M3Input
+              icon={Lock}
               type="password"
-              required
               placeholder="Password"
-              // ADDED: style to prevent Electron drag interference
-              style={{ WebkitAppRegion: "no-drag" }}
-              className="w-full pl-12 pr-4 py-4 bg-ky-bg border border-ky-border rounded-xl outline-none focus:border-ky-button-primary text-ky-text font-bold transition-colors text-sm"
+              value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
 
-          <button
-            disabled={loading}
-            className="w-full py-5 mt-2 bg-ky-button-primary text-white font-black uppercase tracking-widest text-sm rounded-xl hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-lg disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center"
+          <FilledBtn
+            disabled={loading || !username.trim() || !password.trim()}
+            loading={loading}
           >
-            {loading ? (
-              <Loader2 className="animate-spin" size={20} />
-            ) : (
-              "Authenticate"
-            )}
-          </button>
+            {loading ? "Authenticating..." : "Login"}
+          </FilledBtn>
         </form>
 
         {/* FOOTER ACTION */}
-        <button
-          onClick={() => navigate("/resetpass")}
-          className="w-full mt-8 text-[10px] font-bold text-ky-muted uppercase tracking-widest hover:text-ky-button-primary transition-colors"
+        <div
+          style={{ display: "flex", justifyContent: "center", marginTop: 32 }}
         >
-          Reset Password
-        </button>
-      </div>
+          <button
+            onClick={() => navigate("/resetpass")}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              ...t.labelSm,
+              color: "var(--color-muted)",
+              padding: "8px 16px",
+              transition: "color 0.2s ease",
+            }}
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.color = "var(--color-accent)")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.color = "var(--color-muted)")
+            }
+          >
+            Reset Password
+          </button>
+        </div>
+      </Card>
     </div>
   );
 };

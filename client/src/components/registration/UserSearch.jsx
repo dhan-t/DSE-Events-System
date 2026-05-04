@@ -54,7 +54,7 @@ const UserSearch = ({ onSelect, disabled, searchProvider }) => {
         <input
           type="text"
           className="bg-transparent border-none outline-none text-lg text-ky-text font-bold placeholder:text-ky-muted placeholder:font-bold placeholder:uppercase w-full"
-          placeholder="ENTER ID OR NAME..."
+          placeholder="Search for your name or BSP ID to begin"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
