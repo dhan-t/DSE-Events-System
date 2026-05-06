@@ -3,14 +3,13 @@ import io from "socket.io-client";
 import { SERVER_URL, SOCKET_URL } from "../config/server";
 import RegistrationForm from "../components/registration/RegistrationForm";
 import dse_new_logo from "../assets/dse_new_logo.png";
-import { User, Monitor, Calendar } from "lucide-react"; // Utilizing Lucide icons to match
+import { User, Monitor, Calendar } from "lucide-react";
 
-// ─── Animation Config ─────────────────────────────────────────────────────────
+// ─── Animation ────────────────────────────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 
-// ─── Typography scale (Material 3) ───────────────────────────────────────────
+// ─── Typography ───────────────────────────────────────────────────────────────
 const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
-
 const t = {
   headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
   titleMd: {
@@ -54,12 +53,69 @@ const t = {
     fontWeight: 600,
     lineHeight: "16px",
     letterSpacing: "0.5px",
-    textTransform: "uppercase",
   },
 };
 
-// ─── M3 Animated Surface Card ────────────────────────────────────────────────
-const Card = ({ children, style = {}, maxWidth = 400 }) => {
+// ─── Shared page shell ────────────────────────────────────────────────────────
+const Shell = ({ children }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        backgroundColor: "var(--color-bg)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        padding: "0 20px 32px",
+        opacity: mounted ? 1 : 0,
+        transition: `opacity 0.4s ease`,
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: 480,
+          display: "flex",
+          justifyContent: "center",
+          paddingTop: 28,
+          paddingBottom: 20,
+          flexShrink: 0,
+          transform: mounted ? "translateY(0)" : "translateY(-20px)",
+          transition: `transform 0.6s ${spring}`,
+        }}
+      >
+        <img
+          src={dse_new_logo}
+          alt="DSE Logo"
+          style={{
+            height: 110,
+            width: "auto",
+            objectFit: "contain",
+            opacity: 0.92,
+          }}
+        />
+      </div>
+      <div
+        style={{
+          flex: 1,
+          width: "100%",
+          maxWidth: 480,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
+
+// ─── M3 Animated Surface Card ─────────────────────────────────────────────────
+const Card = ({ children, style = {} }) => {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -71,15 +127,12 @@ const Card = ({ children, style = {}, maxWidth = 400 }) => {
         borderRadius: 24,
         padding: "32px 24px",
         width: "100%",
-        maxWidth,
-        margin: "auto",
         boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
-        // Spring Mount Animation
         opacity: mounted ? 1 : 0,
         transform: mounted
           ? "translateY(0) scale(1)"
-          : "translateY(20px) scale(0.95)",
-        transition: `opacity 0.3s ease, transform 0.5s ${spring}`,
+          : "translateY(30px) scale(0.95)",
+        transition: `opacity 0.3s ease, transform 0.6s ${spring}`,
         ...style,
       }}
     >
@@ -88,21 +141,20 @@ const Card = ({ children, style = {}, maxWidth = 400 }) => {
   );
 };
 
-// ─── M3 Animated Filled Button ────────────────────────────────────────────────
+// ─── M3 Filled Button ─────────────────────────────────────────────────────────
 const FilledBtn = ({ onClick, children, disabled = false }) => {
-  const [isPressed, setIsPressed] = useState(false);
-
+  const [pressed, setPressed] = useState(false);
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      onMouseDown={() => !disabled && setIsPressed(true)}
-      onMouseUp={() => setIsPressed(false)}
-      onMouseLeave={() => setIsPressed(false)}
+      onMouseDown={() => !disabled && setPressed(true)}
+      onMouseUp={() => setPressed(false)}
+      onMouseLeave={() => setPressed(false)}
       style={{
         width: "100%",
         marginTop: 24,
-        padding: "10px 24px",
+        padding: "12px 24px",
         borderRadius: 100,
         border: "none",
         backgroundColor: disabled
@@ -114,8 +166,8 @@ const FilledBtn = ({ onClick, children, disabled = false }) => {
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        transform: isPressed ? "scale(0.96)" : "scale(1)",
-        transition: `transform 0.3s ${spring}, background-color 0.2s, opacity 0.2s`,
+        transform: pressed ? "scale(0.95)" : "scale(1)",
+        transition: `transform 0.4s ${spring}, background-color 0.2s`,
         ...t.labelLg,
       }}
     >
@@ -124,46 +176,104 @@ const FilledBtn = ({ onClick, children, disabled = false }) => {
   );
 };
 
-// ─── Outlined input ───────────────────────────────────────────────────────────
+// ─── Outlined Input ───────────────────────────────────────────────────────────
 const OutlinedInput = ({
   icon: Icon,
   value,
   onChange,
   placeholder,
   autoFocus,
-}) => (
-  <div
-    style={{
-      display: "flex",
-      alignItems: "center",
-      gap: 10,
-      padding: "12px 16px",
-      borderRadius: 16,
-      backgroundColor: "var(--color-bg)",
-      border: "1.5px solid var(--color-border)",
-      transition: `border-color 0.3s ease, box-shadow 0.3s ${spring}`,
-    }}
-  >
-    {Icon && (
-      <Icon size={18} style={{ color: "var(--color-muted)", flexShrink: 0 }} />
-    )}
-    <input
-      type="text"
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      autoFocus={autoFocus}
+}) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div
       style={{
-        background: "transparent",
-        border: "none",
-        outline: "none",
-        width: "100%",
-        ...t.bodyLg,
-        color: "var(--color-text)",
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "12px 16px",
+        borderRadius: 16,
+        backgroundColor: "var(--color-bg)",
+        border: `1.5px solid ${
+          focused ? "var(--color-accent)" : "var(--color-border)"
+        }`,
+        transition: `border-color 0.3s ease, box-shadow 0.3s ${spring}`,
+        boxShadow: focused
+          ? "0 0 0 4px rgba(var(--color-accent-rgb), 0.1)"
+          : "none",
       }}
-    />
-  </div>
-);
+    >
+      {Icon && (
+        <Icon
+          size={18}
+          style={{
+            color: focused ? "var(--color-accent)" : "var(--color-muted)",
+            flexShrink: 0,
+            transition: "color 0.3s ease",
+          }}
+        />
+      )}
+      <input
+        type="text"
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          background: "transparent",
+          border: "none",
+          outline: "none",
+          width: "100%",
+          ...t.bodyLg,
+          color: "var(--color-text)",
+        }}
+      />
+    </div>
+  );
+};
+
+// ─── Info Row ─────────────────────────────────────────────────────────────────
+const InfoBox = ({ icon: Icon, label, primary, secondary }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
+        borderRadius: 16,
+        padding: 16,
+        textAlign: "left",
+        opacity: mounted ? 1 : 0,
+        transform: mounted ? "translateX(0)" : "translateX(-10px)",
+        transition: `all 0.5s ${spring}`,
+      }}
+    >
+      <p style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 8 }}>
+        {label}
+      </p>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <Icon size={18} style={{ color: "var(--color-accent)" }} />
+        <p style={{ ...t.titleMd, color: "var(--color-text)" }}>{primary}</p>
+      </div>
+      {secondary && (
+        <p
+          style={{
+            ...t.bodySm,
+            color: "var(--color-muted)",
+            marginTop: 4,
+            marginLeft: 28,
+          }}
+        >
+          {secondary}
+        </p>
+      )}
+    </div>
+  );
+};
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const Register = () => {
@@ -198,15 +308,12 @@ const Register = () => {
         setIsSyncing(false);
       }
     };
-
     performMountSync();
   }, []);
 
   useEffect(() => {
     if (!isJoined) return;
-
     socketRef.current = io(SOCKET_URL);
-
     socketRef.current.on("connect", () => {
       socketRef.current.emit("register_machine", {
         stationId,
@@ -214,11 +321,9 @@ const Register = () => {
       });
       setIsSyncing(false);
     });
-
     socketRef.current.on("status_change", (data) => {
       setEventInfo((prev) => ({ ...prev, eventStatus: data.status }));
     });
-
     return () => {
       socketRef.current?.disconnect();
     };
@@ -229,7 +334,6 @@ const Register = () => {
       alert("Please enter your name.");
       return;
     }
-
     const newStationId = `${machineOwner} Workstation`;
     window.localStorage.setItem("machineOwner", machineOwner);
     window.localStorage.setItem("stationId", newStationId);
@@ -241,10 +345,10 @@ const Register = () => {
   const handleSearch = async (query) => {
     if (!query || query.length < 2) return [];
     try {
-      const response = await fetch(
+      const res = await fetch(
         `${SERVER_URL}/api/guests/search?q=${encodeURIComponent(query)}`,
       );
-      return await response.json();
+      return await res.json();
     } catch (err) {
       console.error("Search error:", err);
       return [];
@@ -252,65 +356,34 @@ const Register = () => {
   };
 
   const handleRegistrationComplete = async (formData) => {
-    try {
-      const response = await fetch(`${SERVER_URL}/api/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, stationId }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        alert(errorData?.error || "Registration failed.");
-        throw new Error("Registration Failed");
-      }
-    } catch (err) {
-      console.error("Registration error:", err);
-      throw err;
+    const res = await fetch(`${SERVER_URL}/api/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...formData, stationId }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err?.error || "Registration failed.");
+      throw new Error("Registration failed");
     }
   };
 
-  // ─── Floating Logo Overlay ──────────────────────────────────────────────────
-  const Logo = () => (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        marginTop: 24,
-        marginBottom: 16,
-      }}
-    >
-      <img
-        src={dse_new_logo}
-        alt="DSE Logo"
-        style={{ width: 100, opacity: 0.9 }}
-      />
-    </div>
-  );
-
-  // ─── State: Setup Screen ────────────────────────────────────────────────────
+  // ─── Setup screen ───────────────────────────────────────────────────────────
   if (!isJoined) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          backgroundColor: "var(--color-bg)",
-          display: "flex",
-          padding: 20,
-        }}
-      >
-        <Logo />
+      <Shell>
         <Card style={{ textAlign: "center" }}>
           <div
             style={{
               width: 56,
               height: 56,
               borderRadius: "50%",
-              backgroundColor: "var(--color-surface-hover)",
+              backgroundColor: "var(--color-bg)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               margin: "0 auto 20px",
+              border: "1px solid var(--color-border)",
             }}
           >
             <Monitor size={24} style={{ color: "var(--color-accent)" }} />
@@ -322,192 +395,135 @@ const Register = () => {
               marginBottom: 8,
             }}
           >
-            Registration Station
+            Registration station
           </h1>
           <p
             style={{
               ...t.bodyMd,
               color: "var(--color-muted)",
-              marginBottom: 32,
+              marginBottom: 28,
             }}
           >
             Identify this terminal to connect to the event server.
           </p>
-
           <OutlinedInput
             icon={User}
             value={machineOwner}
             onChange={(e) => setMachineOwner(e.target.value)}
-            placeholder="Operator Name"
+            placeholder="Operator name"
             autoFocus
           />
-
           <FilledBtn onClick={handleJoinTerminal}>Connect to event</FilledBtn>
         </Card>
-      </div>
+      </Shell>
     );
   }
 
-  // ─── State: Syncing Screen ──────────────────────────────────────────────────
+  // ─── Syncing screen ─────────────────────────────────────────────────────────
   if (isSyncing) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          backgroundColor: "var(--color-bg)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Logo />
+      <Shell>
         <p
           style={{
             ...t.titleMd,
             color: "var(--color-muted)",
-            animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+            textAlign: "center",
           }}
         >
-          Connecting to event server...
+          Connecting to event server…
         </p>
-      </div>
+      </Shell>
     );
   }
 
-  // ─── State: Standby Screen ──────────────────────────────────────────────────
+  // ─── Standby screen ─────────────────────────────────────────────────────────
   if (eventInfo.eventStatus !== "active") {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          backgroundColor: "var(--color-bg)",
-          display: "flex",
-          padding: 20,
-        }}
-      >
-        <Logo />
-        <Card maxWidth={440} style={{ textAlign: "center" }}>
-          <div style={{ marginBottom: 32 }}>
-            <div
-              style={{
-                width: 72,
-                height: 72,
-                borderRadius: "50%",
-                backgroundColor: "rgba(255,204,0,0.1)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                margin: "0 auto 20px",
-                boxShadow: "0 0 20px rgba(255,204,0,0.1)",
-              }}
-            >
-              <Monitor size={32} style={{ color: "#FFCC00" }} />
-            </div>
-            <h1
-              style={{
-                ...t.headlineSm,
-                color: "var(--color-text)",
-                marginBottom: 8,
-              }}
-            >
-              Standby Mode
-            </h1>
-            <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
-              Workstation is ready. Waiting for the admin to activate the event.
-            </p>
+      <Shell>
+        <Card style={{ textAlign: "center" }}>
+          <div
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: "50%",
+              backgroundColor: "rgba(255,204,0,0.1)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 20px",
+            }}
+          >
+            <Monitor size={32} style={{ color: "#FFCC00" }} />
           </div>
-
+          <h1
+            style={{
+              ...t.headlineSm,
+              color: "var(--color-text)",
+              marginBottom: 8,
+            }}
+          >
+            Standby mode
+          </h1>
+          <p
+            style={{
+              ...t.bodyMd,
+              color: "var(--color-muted)",
+              marginBottom: 28,
+            }}
+          >
+            Workstation is ready. Waiting for the admin to activate the event.
+          </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {/* Workstation Info Box */}
-            <div
-              style={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-                borderRadius: 16,
-                padding: "16px",
-                textAlign: "left",
-              }}
-            >
-              <p
-                style={{
-                  ...t.labelSm,
-                  color: "var(--color-muted)",
-                  marginBottom: 8,
-                }}
-              >
-                Workstation ID
-              </p>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Monitor size={18} style={{ color: "var(--color-accent)" }} />
-                <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                  {stationId}
-                </p>
-              </div>
-              <p
-                style={{
-                  ...t.bodySm,
-                  color: "var(--color-muted)",
-                  marginTop: 4,
-                  marginLeft: 28,
-                }}
-              >
-                Operator: {machineOwner}
-              </p>
-            </div>
-
-            {/* Event Info Box */}
-            <div
-              style={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-                borderRadius: 16,
-                padding: "16px",
-                textAlign: "left",
-              }}
-            >
-              <p
-                style={{
-                  ...t.labelSm,
-                  color: "var(--color-muted)",
-                  marginBottom: 8,
-                }}
-              >
-                Current Event
-              </p>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Calendar size={18} style={{ color: "var(--color-accent)" }} />
-                <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                  {eventInfo.eventName}
-                </p>
-              </div>
-              <p
-                style={{
-                  ...t.bodySm,
-                  color: "var(--color-muted)",
-                  marginTop: 4,
-                  marginLeft: 28,
-                }}
-              >
-                {eventInfo.eventDate || "No date set"}
-              </p>
-            </div>
+            <InfoBox
+              icon={Monitor}
+              label="Workstation ID"
+              primary={stationId}
+              secondary={`Operator: ${machineOwner}`}
+            />
+            <InfoBox
+              icon={Calendar}
+              label="Current event"
+              primary={eventInfo.eventName}
+              secondary={eventInfo.eventDate || "No date set"}
+            />
           </div>
         </Card>
-      </div>
+      </Shell>
     );
   }
 
-  // ─── State: Active Registration ─────────────────────────────────────────────
+  // ─── Active registration ────────────────────────────────────────────────────
   return (
     <div
-      style={{
-        minHeight: "100vh",
-        backgroundColor: "var(--color-bg)",
-        transition: "background-color 0.5s ease",
-      }}
+      style={{ minHeight: "100vh", backgroundColor: "var(--color-bg)", ...f }}
     >
-      <Logo />
-      <main style={{ width: "100%", height: "100%", position: "relative" }}>
+      <div
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 100,
+          display: "flex",
+          justifyContent: "center",
+          padding: "16px 24px 12px",
+          backgroundColor: "var(--color-bg)",
+          borderBottom: "1px solid var(--color-border)",
+        }}
+      >
+        <img
+          src={dse_new_logo}
+          alt="DSE Logo"
+          style={{
+            height: 110,
+            width: "auto",
+            objectFit: "contain",
+            opacity: 0.9,
+          }}
+        />
+      </div>
+
+      <div style={{ paddingTop: 65 }}>
         <RegistrationForm
           eventSettings={{
             name: eventInfo.eventName,
@@ -517,7 +533,7 @@ const Register = () => {
           searchProvider={handleSearch}
           onSubmit={handleRegistrationComplete}
         />
-      </main>
+      </div>
     </div>
   );
 };

@@ -342,7 +342,7 @@ const AdminSetup = () => {
           }}
         >
           <button
-            onClick={() => navigate("/admin/hub")}
+            onClick={() => navigate(-1)}
             style={{
               padding: 12,
               borderRadius: 16,

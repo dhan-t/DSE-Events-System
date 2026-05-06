@@ -348,7 +348,7 @@ const EventDashboard = () => {
 
   const handleBackToDashboard = () => {
     if (socketRef.current) socketRef.current.disconnect();
-    navigate("/admin/dashboard");
+    navigate(-1);
   };
 
   return (
