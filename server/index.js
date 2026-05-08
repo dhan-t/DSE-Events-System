@@ -210,7 +210,7 @@ const saveRegisteredLogToDisk = (eventName) => {
     }
   }
 
-  const fileName = `${sanitizeFileName(eventName)}_REGISTERED_LOG.xlsx`;
+  const fileName = `${sanitizeFileName(eventName)}_attendance_log.xlsx`;
   const filePath = path.join(eventFolder, fileName);
   xlsx.writeFile(wb, filePath);
 

@@ -1,0 +1,17 @@
+{
+  "productName": "DSE Event Helper",
+  "appId": "com.dsees.helper",
+  "extraMetadata": {
+    "main": "main-helper.js"
+  },
+  "files": ["**/*", "!builder-admin.json", "!main-admin.js"],
+  "win": {
+    "target": "nsis",
+    "icon": "build/icon-helper.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true
+  }
+}

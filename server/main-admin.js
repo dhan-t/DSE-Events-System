@@ -1,4 +1,3 @@
-// main-admin.js
 const { app, BrowserWindow } = require("electron");
 const path = require("path");
 
@@ -13,11 +12,16 @@ function createWindow() {
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    webPreferences: { nodeIntegration: false, contextIsolation: true },
+    // THE KEY LINE:
+    icon: path.join(__dirname, "build", "icon-admin.ico"),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
   });
 
+  // Brief delay to allow Express server to initialize
   setTimeout(() => {
-    // Connect to itself
     mainWindow.loadURL("http://localhost:5000/admin");
     mainWindow.once("ready-to-show", () => {
       mainWindow.maximize();
@@ -31,6 +35,6 @@ app.whenReady().then(createWindow);
 app.on("window-all-closed", function () {
   if (process.platform !== "darwin") {
     app.quit();
-    process.exit(0); // Kills the Node server when closed
+    process.exit(0);
   }
 });

@@ -310,13 +310,30 @@ const EventDashboard = () => {
       const res = await fetch(`${SERVER_URL}/api/admin/generate-report`, {
         method: "POST",
       });
-      if (!res.ok)
-        return alert((await res.json()).error || "Failed to generate report.");
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        return alert(errorData.error || "Failed to generate report.");
+      }
+
+      // 1. Extract the filename from the backend's Content-Disposition header
+      const disposition = res.headers.get("Content-Disposition");
+      let filename = "Event_Report.pdf"; // Fallback name
+
+      if (disposition && disposition.includes("filename=")) {
+        // This splits the header and removes the extra quotes the backend added
+        filename = disposition.split("filename=")[1].replace(/["']/g, "");
+      }
+
+      // 2. Process and download the Blob
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", "Event_Report.pdf");
+
+      // 3. Apply the dynamic filename here!
+      link.setAttribute("download", filename);
+
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);

@@ -1,11 +1,14 @@
 {
-  "productName": "DSE Events System Admin Master",
+  "productName": "DSE Admin Master",
   "appId": "com.dsees.admin",
   "extraMetadata": {
     "main": "main-admin.js"
   },
-  "files": ["**/*", "dist/**/*"],
-  "win": { "target": "nsis" },
+  "files": ["**/*", "!builder-helper.json", "!main-helper.js"],
+  "win": {
+    "target": "nsis",
+    "icon": "build/icon-admin.ico"
+  },
   "nsis": {
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,

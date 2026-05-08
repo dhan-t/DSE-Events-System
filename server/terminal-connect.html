@@ -260,26 +260,24 @@
           }
         });
 
-      // 3. Connect Logic with Button State Handling
       function connect() {
         const ipInput = document.getElementById("ipInput");
         const btn = document.getElementById("connectBtn");
         const ip = ipInput.value.trim();
 
         if (ip) {
-          // Visual feedback
           btn.disabled = true;
-          btn.innerHTML = `<svg style="animation: spin 1s linear infinite" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Connecting...`;
+          btn.innerHTML = `Connecting...`;
 
-          // Simulate a brief delay so the animation plays smoothly before Electron switches views
           setTimeout(() => {
-            // Save the master IP for the frontend to use
+            // Save the master IP for the React frontend to use for API calls
             localStorage.setItem("masterUrl", `http://${ip}:5000`);
-            // Redirect to the Terminal Machine page
-            window.location.href = `http://${ip}:5173/machine`;
+
+            // Redirect the window to the Admin Laptop's hosted frontend
+            // Note: The Express server in index.js serves the 'dist' folder
+            window.location.href = `http://${ip}:5000/machine`;
           }, 400);
         } else {
-          // Temporarily highlight input if empty
           ipInput.style.borderColor = "#ef4444";
           setTimeout(() => {
             ipInput.style.borderColor = "var(--color-border)";

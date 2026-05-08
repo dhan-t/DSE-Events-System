@@ -15,13 +15,10 @@ import {
   PenLine,
 } from "lucide-react";
 
-// ─── Animation Config ─────────────────────────────────────────────────────────
-// This specific cubic-bezier perfectly mimics a physical spring (overshoot & settle)
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
 
-// ─── Typography scale (Material 3) ───────────────────────────────────────────
 const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
-
 const t = {
   displaySm: { ...f, fontSize: 36, fontWeight: 400, lineHeight: "44px" },
   headlineMd: { ...f, fontSize: 28, fontWeight: 400, lineHeight: "36px" },
@@ -85,10 +82,9 @@ const t = {
   },
 };
 
-// ─── Step labels ──────────────────────────────────────────────────────────────
 const STEPS = ["Claim", "Verify", "Photo", "Signature", "Done"];
 
-// ─── Step progress bar ────────────────────────────────────────────────────────
+// ─── Step Bar ─────────────────────────────────────────────────────────────────
 const StepBar = ({ current, onStepClick }) => (
   <div
     style={{
@@ -105,16 +101,15 @@ const StepBar = ({ current, onStepClick }) => (
       return (
         <React.Fragment key={i}>
           <div
-            onClick={() => done && onStepClick && onStepClick(n)}
+            onClick={() => done && onStepClick?.(n)}
             style={{
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               gap: 5,
               cursor: done ? "pointer" : "default",
-              opacity: done ? 0.85 : 1,
-              transform: active ? "scale(1.1)" : "scale(1)",
-              transition: `transform 0.4s ${spring}, opacity 0.3s ease`, // Spring scale for active step
+              transform: active ? "scale(1.08)" : "scale(1)",
+              transition: `transform 0.35s ${spring}`,
             }}
           >
             <div
@@ -125,7 +120,7 @@ const StepBar = ({ current, onStepClick }) => (
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                transition: `all 0.5s ${spring}`, // Bouncy color fills
+                transition: `all 0.4s ${spring}`,
                 backgroundColor: done
                   ? "var(--color-accent)"
                   : active
@@ -173,7 +168,7 @@ const StepBar = ({ current, onStepClick }) => (
                 backgroundColor: done
                   ? "var(--color-accent)"
                   : "var(--color-border)",
-                transition: "background-color 0.4s ease",
+                transition: "background-color 0.35s ease",
               }}
             />
           )}
@@ -183,11 +178,13 @@ const StepBar = ({ current, onStepClick }) => (
   </div>
 );
 
-// ─── M3 Animated Surface Card ────────────────────────────────────────────────
+// ─── Animated Card (steps 1–4) ────────────────────────────────────────────────
 const Card = ({ children, style = {} }) => {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 20);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <div
       style={{
@@ -197,12 +194,11 @@ const Card = ({ children, style = {} }) => {
         padding: "24px",
         width: "100%",
         position: "relative",
-        // Spring Mount Animation
         opacity: mounted ? 1 : 0,
         transform: mounted
           ? "translateY(0) scale(1)"
-          : "translateY(20px) scale(0.95)",
-        transition: `opacity 0.3s ease, transform 0.5s ${spring}`,
+          : "translateY(16px) scale(0.97)",
+        transition: `opacity 0.3s ease, transform 0.45s ${spring}`,
         ...style,
       }}
     >
@@ -211,11 +207,13 @@ const Card = ({ children, style = {} }) => {
   );
 };
 
-// ─── Animated Dropdown Container ──────────────────────────────────────────────
+// ─── Dropdown animation wrapper ───────────────────────────────────────────────
 const DropdownWrapper = ({ children }) => {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 10);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <div
       style={{
@@ -227,15 +225,14 @@ const DropdownWrapper = ({ children }) => {
         border: "1px solid var(--color-border)",
         borderRadius: 18,
         overflow: "hidden",
-        boxShadow: "0 4px 24px rgba(0,0,0,0.15)",
+        boxShadow: "0 4px 24px rgba(0,0,0,0.14)",
         zIndex: 50,
         transformOrigin: "top center",
-        // Dropdown Spring Animation
         opacity: mounted ? 1 : 0,
         transform: mounted
           ? "translateY(0) scaleY(1)"
-          : "translateY(-10px) scaleY(0.95)",
-        transition: `opacity 0.2s ease, transform 0.4s ${spring}`,
+          : "translateY(-8px) scaleY(0.96)",
+        transition: `opacity 0.2s ease, transform 0.35s ${spring}`,
       }}
     >
       {children}
@@ -243,7 +240,7 @@ const DropdownWrapper = ({ children }) => {
   );
 };
 
-// ─── M3 Animated Filled Button ────────────────────────────────────────────────
+// ─── Filled Button ────────────────────────────────────────────────────────────
 const FilledBtn = ({
   onClick,
   children,
@@ -251,15 +248,14 @@ const FilledBtn = ({
   loading = false,
   style = {},
 }) => {
-  const [isPressed, setIsPressed] = useState(false);
-
+  const [pressed, setPressed] = useState(false);
   return (
     <button
       onClick={onClick}
       disabled={disabled || loading}
-      onMouseDown={() => !disabled && setIsPressed(true)}
-      onMouseUp={() => setIsPressed(false)}
-      onMouseLeave={() => setIsPressed(false)}
+      onMouseDown={() => !(disabled || loading) && setPressed(true)}
+      onMouseUp={() => setPressed(false)}
+      onMouseLeave={() => setPressed(false)}
       style={{
         width: "100%",
         marginTop: 20,
@@ -274,9 +270,8 @@ const FilledBtn = ({
         alignItems: "center",
         justifyContent: "center",
         gap: 6,
-        // Press-down spring animation
-        transform: isPressed ? "scale(0.96)" : "scale(1)",
-        transition: `transform 0.3s ${spring}, background-color 0.2s, opacity 0.2s`,
+        transform: pressed ? "scale(0.96)" : "scale(1)",
+        transition: `transform 0.28s ${spring}`,
         ...t.labelLg,
         ...style,
       }}
@@ -286,7 +281,6 @@ const FilledBtn = ({
   );
 };
 
-// ─── M3 text button ───────────────────────────────────────────────────────────
 const TextBtn = ({ onClick, children }) => (
   <button
     onClick={onClick}
@@ -298,16 +292,15 @@ const TextBtn = ({ onClick, children }) => (
       color: "var(--color-muted)",
       padding: "8px 12px",
       borderRadius: 100,
-      transition: "opacity 0.2s",
+      transition: "opacity 0.15s",
     }}
-    onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.7")}
+    onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.65")}
     onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
   >
     {children}
   </button>
 );
 
-// ─── Top Back Button ──────────────────────────────────────────────────────────
 const BackBtn = ({ onClick }) => (
   <button
     onClick={onClick}
@@ -320,23 +313,29 @@ const BackBtn = ({ onClick }) => (
       gap: 4,
       color: "var(--color-muted)",
       padding: 0,
-      marginBottom: 12,
+      marginBottom: 14,
       ...t.labelMd,
-      opacity: 0.8,
-      transition: "opacity 0.2s",
+      opacity: 0.75,
+      transition: "opacity 0.15s",
     }}
     onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-    onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.8")}
+    onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.75")}
   >
-    <ChevronLeft size={16} /> Back
+    <ChevronLeft size={15} /> Go back
   </button>
 );
 
+const StepLabel = ({ n, total }) => (
+  <p style={{ ...t.labelMd, color: "var(--color-accent)", marginBottom: 6 }}>
+    Step {n} of {total}
+  </p>
+);
+
 // ─── Read-only field ──────────────────────────────────────────────────────────
-const ReadField = ({ icon: Icon, value, flex = 1 }) => (
+const ReadField = ({ icon: Icon, value }) => (
   <div
     style={{
-      flex,
+      flex: 1,
       display: "flex",
       alignItems: "center",
       gap: 10,
@@ -345,11 +344,10 @@ const ReadField = ({ icon: Icon, value, flex = 1 }) => (
       backgroundColor: "var(--color-bg)",
       border: "1px solid var(--color-border)",
       opacity: 0.72,
-      transition: `all 0.3s ${spring}`,
     }}
   >
     {Icon && (
-      <Icon size={17} style={{ color: "var(--color-muted)", flexShrink: 0 }} />
+      <Icon size={16} style={{ color: "var(--color-muted)", flexShrink: 0 }} />
     )}
     <span
       style={{
@@ -365,7 +363,6 @@ const ReadField = ({ icon: Icon, value, flex = 1 }) => (
   </div>
 );
 
-// ─── Outlined input ───────────────────────────────────────────────────────────
 const OutlinedInput = ({
   icon: Icon,
   value,
@@ -382,11 +379,10 @@ const OutlinedInput = ({
       borderRadius: 12,
       backgroundColor: "var(--color-bg)",
       border: "1.5px solid var(--color-accent)",
-      transition: `border-color 0.3s ease, box-shadow 0.3s ${spring}`,
     }}
   >
     {Icon && (
-      <Icon size={17} style={{ color: "var(--color-accent)", flexShrink: 0 }} />
+      <Icon size={16} style={{ color: "var(--color-accent)", flexShrink: 0 }} />
     )}
     <input
       type="text"
@@ -406,24 +402,26 @@ const OutlinedInput = ({
   </div>
 );
 
-// ─── Centered animated overlay (steps 1–5) ────────────────────────────────────
+// ─── Centered overlay (steps 1–4) ─────────────────────────────────────────────
+// Does NOT use position:fixed/position:absolute — it's in normal flow
+// so the sticky logo bar above it is respected naturally
 const Overlay = ({ children, maxWidth = 420 }) => {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 10);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <div
       style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 10,
+        width: "100%",
+        minHeight: "calc(100vh - 56px)", // 56px = compact logo bar height
         display: "flex",
         flexDirection: "column",
-        padding: "24px 20px",
-        backgroundColor: "var(--color-bg)",
-        overflowY: "auto",
+        padding: "24px 20px 80px", // 80px bottom so cancel btn never overlaps
         opacity: mounted ? 1 : 0,
-        transition: "opacity 0.3s ease",
+        transition: "opacity 0.25s ease",
+        overflowY: "auto",
       }}
     >
       <div style={{ width: "100%", maxWidth, margin: "auto" }}>{children}</div>
@@ -431,23 +429,30 @@ const Overlay = ({ children, maxWidth = 420 }) => {
   );
 };
 
-// ─── Step label chip ─────────────────────────────────────────────────────────
-const StepLabel = ({ n, total }) => (
-  <p style={{ ...t.labelMd, color: "var(--color-accent)", marginBottom: 6 }}>
-    Step {n} of {total}
-  </p>
-);
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // STEP 0 — Search
 // ═══════════════════════════════════════════════════════════════════════════════
-const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
+const StepSearch = ({
+  onSelect,
+  searchProvider,
+  eventSettings,
+  onFocusChange,
+}) => {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [focused, setFocused] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 20);
+    return () => clearTimeout(id);
+  }, []);
+
+  // Tell parent (Register) when search bar is focused so logo can compact
+  useEffect(() => {
+    onFocusChange?.(focused || results.length > 0);
+  }, [focused, results.length]);
 
   const eventName = eventSettings?.name || "Loading…";
   const eventDate = eventSettings?.date || "";
@@ -488,36 +493,50 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
     }
   };
 
+  // Header shrinks when focused (same visual feedback as the logo)
+  const headerCompact = focused || results.length > 0;
+
   return (
     <div
       style={{
-        minHeight: "100vh",
+        minHeight: "calc(100vh - 100px)",
         backgroundColor: "var(--color-bg)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
       }}
     >
-      {/* Header Staggered Spring Animation */}
+      {/* Event header — shrinks when search bar is active */}
       <div
         style={{
-          paddingTop: 56,
-          paddingBottom: 44,
+          paddingTop: headerCompact ? 24 : 48,
+          paddingBottom: headerCompact ? 20 : 40,
           textAlign: "center",
           userSelect: "none",
+          transition: `padding 0.45s ${spring}`,
           opacity: mounted ? 1 : 0,
-          transform: mounted ? "translateY(0)" : "translateY(-20px)",
-          transition: `all 0.6s ${spring}`,
+          transform: mounted ? "translateY(0)" : "translateY(-12px)",
+          transitionProperty: "padding, opacity, transform",
+          transitionDuration: `0.45s, 0.5s, 0.5s`,
+          transitionTimingFunction: `${spring}, ease, ${spring}`,
         }}
       >
         <h1
           style={{
             ...t.displaySm,
             color: "var(--color-text)",
-            marginBottom: 10,
+            marginBottom: 8,
+            fontSize: headerCompact ? 26 : 36,
+            transition: `font-size 0.45s ${spring}`,
           }}
         >
-          {eventName}
+          {eventName
+            ?.split(" ")
+            .map(
+              (word) =>
+                word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
+            )
+            .join(" ")}
         </h1>
         <div
           style={{
@@ -549,17 +568,15 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
         </div>
       </div>
 
-      {/* Search Input Spring Animation */}
+      {/* Search box */}
       <div
         style={{
           width: "100%",
           maxWidth: 500,
           padding: "0 20px",
           opacity: mounted ? 1 : 0,
-          transform: mounted
-            ? "translateY(0) scale(1)"
-            : "translateY(20px) scale(0.95)",
-          transition: `all 0.6s ${spring} 0.1s`, // Slight delay for stagger effect
+          transform: mounted ? "translateY(0)" : "translateY(14px)",
+          transition: `all 0.5s ${spring} 0.08s`,
         }}
       >
         <p
@@ -567,8 +584,7 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
             ...t.titleMd,
             color: "var(--color-text)",
             textAlign: "center",
-            marginBottom: 20,
-            fontWeight: 500,
+            marginBottom: 18,
           }}
         >
           Welcome! Search your name or BSP ID to get started.
@@ -583,20 +599,28 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
               padding: "15px 20px",
               borderRadius: 28,
               backgroundColor: "var(--color-surface)",
-              border: "1px solid var(--color-border)",
-              boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
-              transition: `box-shadow 0.3s ease`,
+              border: `1px solid ${focused ? "var(--color-accent)" : "var(--color-border)"}`,
+              boxShadow: focused
+                ? `0 0 0 3px color-mix(in srgb, var(--color-accent) 15%, transparent)`
+                : "0 1px 4px rgba(0,0,0,0.06)",
+              transition: `border-color 0.2s ${ease}, box-shadow 0.25s ${ease}`,
             }}
           >
             <Search
               size={20}
-              style={{ color: "var(--color-muted)", flexShrink: 0 }}
+              style={{
+                color: focused ? "var(--color-accent)" : "var(--color-muted)",
+                flexShrink: 0,
+                transition: "color 0.2s",
+              }}
             />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setTimeout(() => setFocused(false), 150)}
               placeholder="e.g. 'Dela Cruz, Juan' or BSP ID"
               autoFocus
               style={{
@@ -610,7 +634,6 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
             />
           </div>
 
-          {/* Animated Dropdown Wrapper */}
           {results.length > 0 && (
             <DropdownWrapper>
               <div style={{ maxHeight: "38vh", overflowY: "auto" }}>
@@ -638,7 +661,7 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
                           : isActive
                             ? "var(--color-accent)"
                             : "transparent",
-                        transition: "background-color 0.15s ease",
+                        transition: `background-color 0.12s ${ease}`,
                       }}
                     >
                       <div>
@@ -652,7 +675,6 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
                                 : "var(--color-text)",
                             textDecoration: isClaimed ? "line-through" : "none",
                             marginBottom: 2,
-                            transition: "color 0.15s ease",
                           }}
                         >
                           {user.name}
@@ -665,7 +687,6 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
                                 ? "var(--color-bg)"
                                 : "var(--color-muted)",
                             opacity: 0.78,
-                            transition: "color 0.15s ease",
                           }}
                         >
                           {user.dept} · {user.id || "N/A"}
@@ -685,7 +706,7 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
                         </span>
                       ) : isActive ? (
                         <ChevronRight
-                          size={15}
+                          size={14}
                           style={{ color: "var(--color-bg)", opacity: 0.7 }}
                         />
                       ) : null}
@@ -706,19 +727,6 @@ const StepSearch = ({ onSelect, searchProvider, eventSettings }) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
   const [selected, setSelected] = useState(null);
-
-  const options = [
-    {
-      val: false,
-      icon: User,
-      label: "Yes, that's me",
-    },
-    {
-      val: true,
-      icon: Users,
-      label: "No, I'm an authorized representative",
-    },
-  ];
 
   return (
     <Overlay>
@@ -745,35 +753,43 @@ const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
         </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {options.map(({ val, icon: Icon, label, sub }) => {
+          {[
+            {
+              val: false,
+              icon: User,
+              label: "Yes, that's me",
+              sub: "I'm claiming my own registration",
+            },
+            {
+              val: true,
+              icon: Users,
+              label: "No, I'm an authorized representative",
+              sub: "Claiming on behalf of someone else",
+            },
+          ].map(({ val, icon: Icon, label, sub }) => {
             const sel = selected === val;
-
-            // Custom button press state for these specific option buttons
-            const [isPressed, setIsPressed] = useState(false);
-
+            const [pressed, setPressed] = useState(false);
             return (
               <button
                 key={String(val)}
                 onClick={() => setSelected(val)}
-                onMouseDown={() => setIsPressed(true)}
-                onMouseUp={() => setIsPressed(false)}
-                onMouseLeave={() => setIsPressed(false)}
+                onMouseDown={() => setPressed(true)}
+                onMouseUp={() => setPressed(false)}
+                onMouseLeave={() => setPressed(false)}
                 style={{
                   display: "flex",
                   alignItems: "center",
                   gap: 14,
                   padding: "13px 14px",
                   borderRadius: 16,
-                  border: "none",
                   border: `1.5px solid ${sel ? "var(--color-accent)" : "var(--color-border)"}`,
                   backgroundColor: sel
                     ? "var(--color-accent)"
                     : "var(--color-bg)",
                   cursor: "pointer",
                   textAlign: "left",
-                  // Spring scaling effect
-                  transform: isPressed ? "scale(0.97)" : "scale(1)",
-                  transition: `transform 0.3s ${spring}, background-color 0.2s, border-color 0.2s`,
+                  transform: pressed ? "scale(0.97)" : "scale(1)",
+                  transition: `transform 0.28s ${spring}, background-color 0.2s, border-color 0.2s`,
                 }}
               >
                 <div
@@ -788,14 +804,14 @@ const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
                     backgroundColor: sel
                       ? "rgba(0,0,0,0.12)"
                       : "var(--color-surface)",
-                    transition: `background-color 0.2s`,
+                    transition: "background-color 0.2s",
                   }}
                 >
                   <Icon
-                    size={20}
+                    size={19}
                     style={{
                       color: sel ? "var(--color-bg)" : "var(--color-accent)",
-                      transition: `color 0.2s`,
+                      transition: "color 0.2s",
                     }}
                   />
                 </div>
@@ -805,24 +821,22 @@ const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
                       ...t.titleSm,
                       color: sel ? "var(--color-bg)" : "var(--color-text)",
                       marginBottom: 2,
-                      transition: `color 0.2s`,
+                      transition: "color 0.2s",
                     }}
                   >
                     {label}
                   </p>
-                  {sub && (
-                    <p
-                      style={{
-                        ...t.bodySm,
-                        color: sel
-                          ? "rgba(255,255,255,0.65)"
-                          : "var(--color-muted)",
-                        transition: `color 0.2s`,
-                      }}
-                    >
-                      {sub}
-                    </p>
-                  )}
+                  <p
+                    style={{
+                      ...t.bodySm,
+                      color: sel
+                        ? "rgba(255,255,255,0.65)"
+                        : "var(--color-muted)",
+                      transition: "color 0.2s",
+                    }}
+                  >
+                    {sub}
+                  </p>
                 </div>
               </button>
             );
@@ -835,7 +849,6 @@ const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
         >
           Next <ChevronRight size={16} />
         </FilledBtn>
-
         <StepBar current={1} onStepClick={onStepClick} />
       </Card>
     </Overlay>
@@ -843,7 +856,7 @@ const StepClaim = ({ user, onChoice, onBack, onStepClick }) => {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// STEP 2 — Verify attendee
+// STEP 2 — Verify
 // ═══════════════════════════════════════════════════════════════════════════════
 const StepVerify = ({
   user,
@@ -856,10 +869,11 @@ const StepVerify = ({
 }) => {
   const canProceed = !isProxy || repName.trim().length > 0;
   const [proxyMounted, setProxyMounted] = useState(false);
-
-  // Trigger slight animation if proxy field drops in
   useEffect(() => {
-    if (isProxy) setProxyMounted(true);
+    if (isProxy) {
+      const id = setTimeout(() => setProxyMounted(true), 20);
+      return () => clearTimeout(id);
+    }
   }, [isProxy]);
 
   return (
@@ -888,15 +902,13 @@ const StepVerify = ({
             <ReadField icon={IdCard} value={user?.id} />
             <ReadField icon={Briefcase} value={user?.dept} />
           </div>
-
           {isProxy && (
             <div
               style={{
                 marginTop: 6,
-                // Inner Proxy Field Spring Mount
                 opacity: proxyMounted ? 1 : 0,
-                transform: proxyMounted ? "translateY(0)" : "translateY(-10px)",
-                transition: `all 0.4s ${spring}`,
+                transform: proxyMounted ? "translateY(0)" : "translateY(-8px)",
+                transition: `all 0.38s ${spring}`,
               }}
             >
               <p
@@ -922,7 +934,6 @@ const StepVerify = ({
         <FilledBtn disabled={!canProceed} onClick={onNext}>
           Next <ChevronRight size={16} />
         </FilledBtn>
-
         <StepBar current={2} onStepClick={onStepClick} />
       </Card>
     </Overlay>
@@ -945,11 +956,6 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
     }
   }, [setPhoto]);
 
-  const retake = () => {
-    setPhoto(null);
-    setPreviewing(false);
-  };
-
   return (
     <Overlay>
       <Card>
@@ -965,7 +971,6 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
           Let's take your photo
         </h2>
 
-        {/* Viewfinder */}
         <div
           style={{
             position: "relative",
@@ -1042,7 +1047,6 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
           )}
         </div>
 
-        {/* Shutter / retake */}
         <div
           style={{ display: "flex", justifyContent: "center", marginBottom: 4 }}
         >
@@ -1063,9 +1067,8 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
-                // Spring camera shutter effect
                 transform: shutterPressed ? "scale(0.85)" : "scale(1)",
-                transition: `transform 0.25s ${spring}`,
+                transition: `transform 0.22s ${spring}`,
               }}
             >
               <div
@@ -1076,13 +1079,16 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
                   backgroundColor: "#fff",
                   border: "2px solid rgba(0,0,0,0.08)",
                   transform: shutterPressed ? "scale(0.9)" : "scale(1)",
-                  transition: `transform 0.25s ${spring}`,
+                  transition: `transform 0.22s ${spring}`,
                 }}
               />
             </button>
           ) : (
             <button
-              onClick={retake}
+              onClick={() => {
+                setPhoto(null);
+                setPreviewing(false);
+              }}
               onMouseDown={() => setShutterPressed(true)}
               onMouseUp={() => setShutterPressed(false)}
               onMouseLeave={() => setShutterPressed(false)}
@@ -1097,9 +1103,8 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: "0 2px 8px rgba(239,68,68,0.28)",
-                // Retake button spring
                 transform: shutterPressed ? "scale(0.88)" : "scale(1)",
-                transition: `transform 0.3s ${spring}`,
+                transition: `transform 0.25s ${spring}`,
               }}
             >
               <RotateCcw size={22} color="#fff" strokeWidth={2.5} />
@@ -1110,7 +1115,6 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
         <FilledBtn disabled={!photo} onClick={onNext}>
           Next <ChevronRight size={16} />
         </FilledBtn>
-
         <StepBar current={3} onStepClick={onStepClick} />
       </Card>
     </Overlay>
@@ -1129,7 +1133,6 @@ const StepSignature = ({
   onStepClick,
 }) => {
   const sigPad = useRef(null);
-
   const handleSave = () => {
     if (!sigPad.current || sigPad.current.isEmpty()) {
       setSignature(null);
@@ -1161,7 +1164,6 @@ const StepSignature = ({
           Sign below or skip this step.
         </p>
 
-        {/* Pad */}
         <div
           style={{
             position: "relative",
@@ -1172,7 +1174,6 @@ const StepSignature = ({
             height: 170,
             cursor: "crosshair",
             marginBottom: 6,
-            transition: `box-shadow 0.3s ${spring}`,
           }}
         >
           <div
@@ -1206,12 +1207,10 @@ const StepSignature = ({
           />
         </div>
 
-        <TextBtn onClick={() => sigPad.current?.clear()}>Clear Pad</TextBtn>
-
+        <TextBtn onClick={() => sigPad.current?.clear()}>Clear pad</TextBtn>
         <FilledBtn onClick={handleSave} loading={submitting}>
           Complete registration
         </FilledBtn>
-
         <StepBar current={4} onStepClick={onStepClick} />
       </Card>
     </Overlay>
@@ -1219,14 +1218,16 @@ const StepSignature = ({
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// STEP 5 — Done (The "Printed Artifact" Reveal)
+// STEP 5 — Done
 // ═══════════════════════════════════════════════════════════════════════════════
 const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
   const [countdown, setCountdown] = useState(6);
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => setMounted(true), []);
-
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 20);
+    return () => clearTimeout(id);
+  }, []);
   useEffect(() => {
     if (countdown <= 0) {
       onReset();
@@ -1242,7 +1243,7 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
         position: "fixed",
         inset: 0,
         zIndex: 50,
-        backgroundColor: "rgba(0, 0, 0, 0.8)",
+        backgroundColor: "rgba(0,0,0,0.78)",
         backdropFilter: "blur(8px)",
         WebkitBackdropFilter: "blur(8px)",
         display: "flex",
@@ -1251,79 +1252,72 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
         padding: "24px 20px",
         overflowY: "auto",
         opacity: mounted ? 1 : 0,
-        transition: "opacity 0.4s ease",
+        transition: "opacity 0.35s ease",
       }}
     >
       <div
         style={{
           width: "100%",
-          maxWidth: 380,
+          maxWidth: 360,
           margin: "auto",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
         }}
       >
-        {/* Floating Success Header */}
+        {/* Header */}
         <div
           style={{
             textAlign: "center",
-            marginBottom: 24,
-            transform: mounted ? "translateY(0)" : "translateY(30px)",
-            transition: `transform 0.6s ${spring}`,
-          }}
-        >
-          <div
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: "50%",
-              backgroundColor: "var(--color-button-secondary)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              margin: "0 auto 16px",
-              boxShadow: "0 0 30px rgba(34, 197, 94, 0.4)",
-            }}
-          >
-            <Check
-              size={36}
-              strokeWidth={3}
-              style={{ color: "var(--color-bg)" }}
-            />
-          </div>
-          <h2 style={{ ...t.headlineSm, color: "#ffffff", fontWeight: 600 }}>
-            You're all set!
-          </h2>
-          <p style={{ ...t.bodyMd, color: "rgba(255,255,255,0.7)" }}>
-            Please proceed to the entrance.
-          </p>
-        </div>
-
-        {/* The Physical Badge Artifact */}
-        <div
-          style={{
-            width: "100%",
-            backgroundColor: "var(--color-surface)",
-            borderRadius: 20,
-            padding: "0 24px 24px",
-            boxShadow:
-              "0 24px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1) inset",
-            // Staggered Spring Entry
-            transform: mounted
-              ? "scale(1) translateY(0)"
-              : "scale(0.9) translateY(40px)",
-            transition: `transform 0.7s ${spring} 0.1s`,
+            marginBottom: 22,
+            transform: mounted ? "translateY(0)" : "translateY(24px)",
+            transition: `transform 0.55s ${spring}`,
           }}
         >
           <div
             style={{
               width: 60,
-              height: 12,
-              borderRadius: 10,
-              backgroundColor: "rgba(0,0,0,0.8)",
-              margin: "12px auto 20px",
-              boxShadow: "inset 0 2px 6px rgba(0,0,0,0.8)",
+              height: 60,
+              borderRadius: "50%",
+              backgroundColor: "#22c55e",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 14px",
+              boxShadow: "0 0 28px rgba(34,197,94,0.4)",
+            }}
+          >
+            <Check size={32} strokeWidth={3} style={{ color: "#fff" }} />
+          </div>
+          <h2 style={{ ...t.headlineSm, color: "#fff", fontWeight: 600 }}>
+            You're all set!
+          </h2>
+        </div>
+
+        {/* Badge artifact */}
+        <div
+          style={{
+            width: "100%",
+            backgroundColor: "var(--color-surface)",
+            borderRadius: 20,
+            padding: "0 22px 22px",
+            boxShadow:
+              "0 24px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08) inset",
+            transform: mounted
+              ? "scale(1) translateY(0)"
+              : "scale(0.92) translateY(32px)",
+            transition: `transform 0.65s ${spring} 0.08s`,
+          }}
+        >
+          {/* Badge clip */}
+          <div
+            style={{
+              width: 52,
+              height: 10,
+              borderRadius: 8,
+              backgroundColor: "rgba(0,0,0,0.75)",
+              margin: "10px auto 18px",
+              boxShadow: "inset 0 2px 5px rgba(0,0,0,0.7)",
             }}
           />
 
@@ -1331,94 +1325,84 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: 12,
+              alignItems: "center",
+              gap: 10,
             }}
           >
+            {/* Photo */}
             <div
               style={{
+                width: "58%",
+                aspectRatio: "4/3",
+                backgroundColor: "var(--color-bg)",
+                border: "1px solid var(--color-border)",
+                borderRadius: 12,
+                overflow: "hidden",
                 display: "flex",
-                flexDirection: "column",
                 alignItems: "center",
-                gap: 8,
+                justifyContent: "center",
               }}
             >
-              <div
-                style={{
-                  width: "60%",
-                  aspectRatio: "4/3",
-                  backgroundColor: "var(--color-bg)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: 12,
-                  overflow: "hidden",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {photo ? (
-                  <img
-                    src={photo}
-                    alt="Attendee"
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                    }}
-                  />
-                ) : (
-                  <User
-                    size={48}
-                    style={{ color: "var(--color-muted)", opacity: 0.2 }}
-                  />
-                )}
-              </div>
-
-              <div
-                style={{
-                  width: "100%",
-                  height: 48,
-                  backgroundColor: "var(--color-bg)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: 10,
-                  overflow: "hidden",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {signature ? (
-                  <img
-                    src={signature}
-                    alt="Signature"
-                    style={{
-                      maxWidth: "90%",
-                      maxHeight: "90%",
-                      objectFit: "contain",
-                    }}
-                  />
-                ) : (
-                  <span
-                    style={{
-                      ...t.labelSm,
-                      color: "var(--color-muted)",
-                      opacity: 0.5,
-                    }}
-                  >
-                    No signature
-                  </span>
-                )}
-              </div>
+              {photo ? (
+                <img
+                  src={photo}
+                  alt="Attendee"
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                <User
+                  size={44}
+                  style={{ color: "var(--color-muted)", opacity: 0.2 }}
+                />
+              )}
             </div>
-
+            {/* Signature */}
+            <div
+              style={{
+                width: "100%",
+                height: 46,
+                backgroundColor: "var(--color-bg)",
+                border: "1px solid var(--color-border)",
+                borderRadius: 10,
+                overflow: "hidden",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {signature ? (
+                <img
+                  src={signature}
+                  alt="Signature"
+                  style={{
+                    maxWidth: "90%",
+                    maxHeight: "90%",
+                    objectFit: "contain",
+                  }}
+                />
+              ) : (
+                <span
+                  style={{
+                    ...t.labelSm,
+                    color: "var(--color-muted)",
+                    opacity: 0.5,
+                  }}
+                >
+                  No signature
+                </span>
+              )}
+            </div>
+            {/* Info fields */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
                 gap: 8,
-                marginTop: 8,
+                width: "100%",
+                marginTop: 6,
               }}
             >
-              <ReadField icon={User} value={user?.name || "Unknown Name"} />
+              <ReadField icon={User} value={user?.name || "Unknown"} />
               <div style={{ display: "flex", gap: 8 }}>
                 <ReadField icon={IdCard} value={user?.id || "N/A"} />
                 <ReadField icon={Briefcase} value={user?.dept || "N/A"} />
@@ -1430,25 +1414,25 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
           </div>
         </div>
 
-        {/* Separated Action Button */}
+        {/* Finish button */}
         <div
           style={{
             width: "100%",
-            marginTop: 32,
-            transform: mounted ? "translateY(0)" : "translateY(30px)",
-            transition: `transform 0.8s ${spring} 0.2s`,
+            marginTop: 28,
+            transform: mounted ? "translateY(0)" : "translateY(24px)",
+            transition: `transform 0.7s ${spring} 0.15s`,
           }}
         >
           <FilledBtn
             onClick={onReset}
             style={{
-              backgroundColor: "var(--color-button-secondary)",
-              color: "var(--color-bg)",
-              boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+              backgroundColor: "#22c55e",
+              color: "#fff",
+              boxShadow: "0 4px 16px rgba(0,0,0,0.28)",
               marginTop: 0,
             }}
           >
-            Finish & Next Attendee ({countdown}s)
+            Finish & next attendee ({countdown}s)
           </FilledBtn>
         </div>
       </div>
@@ -1457,9 +1441,14 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Root component
+// Root
 // ═══════════════════════════════════════════════════════════════════════════════
-const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
+const RegistrationForm = ({
+  eventSettings,
+  searchProvider,
+  onSubmit,
+  onLogoCompactChange,
+}) => {
   const [step, setStep] = useState(0);
   const [user, setUser] = useState(null);
   const [isProxy, setIsProxy] = useState(false);
@@ -1467,6 +1456,11 @@ const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
   const [photo, setPhoto] = useState(null);
   const [signature, setSignature] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Any step > 0 means the user is in a card flow → compact logo
+  useEffect(() => {
+    onLogoCompactChange?.(step > 0);
+  }, [step]);
 
   const handleUserSelect = (u) => {
     setUser(u);
@@ -1476,14 +1470,8 @@ const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
     setIsProxy(p);
     setStep(2);
   };
-
-  const handleBack = () => {
-    setStep((prev) => Math.max(0, prev - 1));
-  };
-
-  const handleStepClick = (targetStepNumber) => {
-    setStep(targetStepNumber);
-  };
+  const handleBack = () => setStep((prev) => Math.max(0, prev - 1));
+  const handleStepClick = (n) => setStep(n);
 
   const handleSubmit = async (finalSig) => {
     if (submitting) return;
@@ -1517,7 +1505,7 @@ const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
   return (
     <div
       style={{
-        minHeight: "100vh",
+        minHeight: "100%",
         backgroundColor: "var(--color-bg)",
         position: "relative",
         ...f,
@@ -1528,6 +1516,8 @@ const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
           onSelect={handleUserSelect}
           searchProvider={searchProvider}
           eventSettings={eventSettings}
+          // Step 0 can also trigger compact via focus — handled inside StepSearch
+          onFocusChange={(focused) => onLogoCompactChange?.(focused)}
         />
       )}
       {step === 1 && (
@@ -1579,18 +1569,38 @@ const RegistrationForm = ({ eventSettings, searchProvider, onSubmit }) => {
         />
       )}
 
+      {/* Cancel button — floats at bottom when in steps 1–4 */}
       {step > 0 && step < 5 && (
         <div
           style={{
             position: "fixed",
-            bottom: 20,
+            bottom: 16,
             left: 0,
             right: 0,
             display: "flex",
             justifyContent: "center",
-            zIndex: 20,
+            zIndex: 30,
           }}
-        ></div>
+        >
+          <button
+            onClick={handleReset}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              ...t.labelMd,
+              color: "var(--color-muted)",
+              padding: "10px 20px",
+              borderRadius: 100,
+              transition: "opacity 0.15s",
+              opacity: 0.7,
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+          >
+            Cancel and return to search
+          </button>
+        </div>
       )}
     </div>
   );

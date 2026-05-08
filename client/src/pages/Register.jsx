@@ -5,10 +5,9 @@ import RegistrationForm from "../components/registration/RegistrationForm";
 import dse_new_logo from "../assets/dse_new_logo.png";
 import { User, Monitor, Calendar } from "lucide-react";
 
-// ─── Animation ────────────────────────────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
 
-// ─── Typography ───────────────────────────────────────────────────────────────
 const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
 const t = {
   headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },
@@ -56,10 +55,14 @@ const t = {
   },
 };
 
-// ─── Shared page shell ────────────────────────────────────────────────────────
+// ─── Shared Shell for setup/syncing/standby ───────────────────────────────────
+// Logo lives in normal flow here — it pushes content down, never overlaps
 const Shell = ({ children }) => {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 20);
+    return () => clearTimeout(id);
+  }, []);
 
   return (
     <div
@@ -71,19 +74,21 @@ const Shell = ({ children }) => {
         alignItems: "center",
         padding: "0 20px 32px",
         opacity: mounted ? 1 : 0,
-        transition: `opacity 0.4s ease`,
+        transition: "opacity 0.4s ease",
+        ...f,
       }}
     >
+      {/* Logo — in flow, not fixed. Pushes content down naturally. */}
       <div
         style={{
           width: "100%",
           maxWidth: 480,
           display: "flex",
           justifyContent: "center",
-          paddingTop: 28,
-          paddingBottom: 20,
+          paddingTop: 32,
+          paddingBottom: 24,
           flexShrink: 0,
-          transform: mounted ? "translateY(0)" : "translateY(-20px)",
+          transform: mounted ? "translateY(0)" : "translateY(-16px)",
           transition: `transform 0.6s ${spring}`,
         }}
       >
@@ -91,13 +96,15 @@ const Shell = ({ children }) => {
           src={dse_new_logo}
           alt="DSE Logo"
           style={{
-            height: 110,
+            height: 80,
             width: "auto",
             objectFit: "contain",
             opacity: 0.92,
           }}
         />
       </div>
+
+      {/* Content fills remaining vertical space and centers itself */}
       <div
         style={{
           flex: 1,
@@ -114,11 +121,13 @@ const Shell = ({ children }) => {
   );
 };
 
-// ─── M3 Animated Surface Card ─────────────────────────────────────────────────
+// ─── Animated Card (setup/standby) ───────────────────────────────────────────
 const Card = ({ children, style = {} }) => {
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
+  useEffect(() => {
+    const id = setTimeout(() => setMounted(true), 40);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <div
       style={{
@@ -127,12 +136,12 @@ const Card = ({ children, style = {} }) => {
         borderRadius: 24,
         padding: "32px 24px",
         width: "100%",
-        boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.08)",
         opacity: mounted ? 1 : 0,
         transform: mounted
           ? "translateY(0) scale(1)"
-          : "translateY(30px) scale(0.95)",
-        transition: `opacity 0.3s ease, transform 0.6s ${spring}`,
+          : "translateY(24px) scale(0.96)",
+        transition: `opacity 0.3s ease, transform 0.55s ${spring}`,
         ...style,
       }}
     >
@@ -141,7 +150,6 @@ const Card = ({ children, style = {} }) => {
   );
 };
 
-// ─── M3 Filled Button ─────────────────────────────────────────────────────────
 const FilledBtn = ({ onClick, children, disabled = false }) => {
   const [pressed, setPressed] = useState(false);
   return (
@@ -166,8 +174,8 @@ const FilledBtn = ({ onClick, children, disabled = false }) => {
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        transform: pressed ? "scale(0.95)" : "scale(1)",
-        transition: `transform 0.4s ${spring}, background-color 0.2s`,
+        transform: pressed ? "scale(0.96)" : "scale(1)",
+        transition: `transform 0.3s ${spring}`,
         ...t.labelLg,
       }}
     >
@@ -176,7 +184,6 @@ const FilledBtn = ({ onClick, children, disabled = false }) => {
   );
 };
 
-// ─── Outlined Input ───────────────────────────────────────────────────────────
 const OutlinedInput = ({
   icon: Icon,
   value,
@@ -194,13 +201,8 @@ const OutlinedInput = ({
         padding: "12px 16px",
         borderRadius: 16,
         backgroundColor: "var(--color-bg)",
-        border: `1.5px solid ${
-          focused ? "var(--color-accent)" : "var(--color-border)"
-        }`,
-        transition: `border-color 0.3s ease, box-shadow 0.3s ${spring}`,
-        boxShadow: focused
-          ? "0 0 0 4px rgba(var(--color-accent-rgb), 0.1)"
-          : "none",
+        border: `1.5px solid ${focused ? "var(--color-accent)" : "var(--color-border)"}`,
+        transition: `border-color 0.2s ${ease}`,
       }}
     >
       {Icon && (
@@ -209,7 +211,7 @@ const OutlinedInput = ({
           style={{
             color: focused ? "var(--color-accent)" : "var(--color-muted)",
             flexShrink: 0,
-            transition: "color 0.3s ease",
+            transition: "color 0.2s",
           }}
         />
       )}
@@ -234,48 +236,39 @@ const OutlinedInput = ({
   );
 };
 
-// ─── Info Row ─────────────────────────────────────────────────────────────────
-const InfoBox = ({ icon: Icon, label, primary, secondary }) => {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
-  return (
-    <div
-      style={{
-        backgroundColor: "var(--color-bg)",
-        border: "1px solid var(--color-border)",
-        borderRadius: 16,
-        padding: 16,
-        textAlign: "left",
-        opacity: mounted ? 1 : 0,
-        transform: mounted ? "translateX(0)" : "translateX(-10px)",
-        transition: `all 0.5s ${spring}`,
-      }}
-    >
-      <p style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 8 }}>
-        {label}
-      </p>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <Icon size={18} style={{ color: "var(--color-accent)" }} />
-        <p style={{ ...t.titleMd, color: "var(--color-text)" }}>{primary}</p>
-      </div>
-      {secondary && (
-        <p
-          style={{
-            ...t.bodySm,
-            color: "var(--color-muted)",
-            marginTop: 4,
-            marginLeft: 28,
-          }}
-        >
-          {secondary}
-        </p>
-      )}
+const InfoBox = ({ icon: Icon, label, primary, secondary }) => (
+  <div
+    style={{
+      backgroundColor: "var(--color-bg)",
+      border: "1px solid var(--color-border)",
+      borderRadius: 16,
+      padding: 16,
+      textAlign: "left",
+    }}
+  >
+    <p style={{ ...t.labelSm, color: "var(--color-muted)", marginBottom: 8 }}>
+      {label}
+    </p>
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <Icon size={18} style={{ color: "var(--color-accent)" }} />
+      <p style={{ ...t.titleMd, color: "var(--color-text)" }}>{primary}</p>
     </div>
-  );
-};
+    {secondary && (
+      <p
+        style={{
+          ...t.bodySm,
+          color: "var(--color-muted)",
+          marginTop: 4,
+          marginLeft: 28,
+        }}
+      >
+        {secondary}
+      </p>
+    )}
+  </div>
+);
 
-// ─── Main Component ───────────────────────────────────────────────────────────
+// ─── Main ─────────────────────────────────────────────────────────────────────
 const Register = () => {
   const socketRef = useRef(null);
   const savedOwner = window.localStorage.getItem("machineOwner") || "";
@@ -291,8 +284,13 @@ const Register = () => {
     eventStatus: "empty",
   });
 
+  // ── logoCompact is the key: RegistrationForm tells Register when to shrink ──
+  // It is true whenever the user has interacted past the search screen (step > 0)
+  // OR when the search input is focused on step 0.
+  const [logoCompact, setLogoCompact] = useState(false);
+
   useEffect(() => {
-    const performMountSync = async () => {
+    const sync = async () => {
       setIsSyncing(true);
       try {
         const res = await fetch(`${SERVER_URL}/api/admin/current-state`);
@@ -308,7 +306,7 @@ const Register = () => {
         setIsSyncing(false);
       }
     };
-    performMountSync();
+    sync();
   }, []);
 
   useEffect(() => {
@@ -334,10 +332,10 @@ const Register = () => {
       alert("Please enter your name.");
       return;
     }
-    const newStationId = `${machineOwner} Workstation`;
+    const id = `${machineOwner} Workstation`;
     window.localStorage.setItem("machineOwner", machineOwner);
-    window.localStorage.setItem("stationId", newStationId);
-    setStationId(newStationId);
+    window.localStorage.setItem("stationId", id);
+    setStationId(id);
     setIsJoined(true);
     setIsSyncing(true);
   };
@@ -349,8 +347,7 @@ const Register = () => {
         `${SERVER_URL}/api/guests/search?q=${encodeURIComponent(query)}`,
       );
       return await res.json();
-    } catch (err) {
-      console.error("Search error:", err);
+    } catch {
       return [];
     }
   };
@@ -368,25 +365,25 @@ const Register = () => {
     }
   };
 
-  // ─── Setup screen ───────────────────────────────────────────────────────────
-  if (!isJoined) {
+  // ── Setup ──────────────────────────────────────────────────────────────────
+  if (!isJoined)
     return (
       <Shell>
         <Card style={{ textAlign: "center" }}>
           <div
             style={{
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               borderRadius: "50%",
               backgroundColor: "var(--color-bg)",
+              border: "1px solid var(--color-border)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               margin: "0 auto 20px",
-              border: "1px solid var(--color-border)",
             }}
           >
-            <Monitor size={24} style={{ color: "var(--color-accent)" }} />
+            <Monitor size={22} style={{ color: "var(--color-accent)" }} />
           </div>
           <h1
             style={{
@@ -401,7 +398,7 @@ const Register = () => {
             style={{
               ...t.bodyMd,
               color: "var(--color-muted)",
-              marginBottom: 28,
+              marginBottom: 24,
             }}
           >
             Identify this terminal to connect to the event server.
@@ -417,10 +414,9 @@ const Register = () => {
         </Card>
       </Shell>
     );
-  }
 
-  // ─── Syncing screen ─────────────────────────────────────────────────────────
-  if (isSyncing) {
+  // ── Syncing ────────────────────────────────────────────────────────────────
+  if (isSyncing)
     return (
       <Shell>
         <p
@@ -434,17 +430,16 @@ const Register = () => {
         </p>
       </Shell>
     );
-  }
 
-  // ─── Standby screen ─────────────────────────────────────────────────────────
-  if (eventInfo.eventStatus !== "active") {
+  // ── Standby ────────────────────────────────────────────────────────────────
+  if (eventInfo.eventStatus !== "active")
     return (
       <Shell>
         <Card style={{ textAlign: "center" }}>
           <div
             style={{
-              width: 72,
-              height: 72,
+              width: 68,
+              height: 68,
               borderRadius: "50%",
               backgroundColor: "rgba(255,204,0,0.1)",
               display: "flex",
@@ -453,7 +448,7 @@ const Register = () => {
               margin: "0 auto 20px",
             }}
           >
-            <Monitor size={32} style={{ color: "#FFCC00" }} />
+            <Monitor size={30} style={{ color: "#FFCC00" }} />
           </div>
           <h1
             style={{
@@ -468,7 +463,7 @@ const Register = () => {
             style={{
               ...t.bodyMd,
               color: "var(--color-muted)",
-              marginBottom: 28,
+              marginBottom: 24,
             }}
           >
             Workstation is ready. Waiting for the admin to activate the event.
@@ -490,50 +485,60 @@ const Register = () => {
         </Card>
       </Shell>
     );
-  }
 
-  // ─── Active registration ────────────────────────────────────────────────────
+  // ── Active registration ─────────────────────────────────────────────────────
+  // Logo is in normal flow ABOVE the form. It shrinks via height transition
+  // when the form signals it (logoCompact = true). No fixed positioning needed.
   return (
     <div
       style={{ minHeight: "100vh", backgroundColor: "var(--color-bg)", ...f }}
     >
+      {/* Logo bar — in normal flow, shrinks smoothly when user is in a step */}
       <div
         style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 100,
+          width: "100%",
           display: "flex",
           justifyContent: "center",
-          padding: "16px 24px 12px",
+          alignItems: "center",
+          // Shrinks from 100px to 52px tall. Content below shifts up automatically.
+          height: logoCompact ? 56 : 100,
+          paddingTop: logoCompact ? 0 : 0,
+          borderBottom: logoCompact
+            ? "1px solid var(--color-border)"
+            : "1px solid transparent",
           backgroundColor: "var(--color-bg)",
-          borderBottom: "1px solid var(--color-border)",
+          transition: `height 0.45s ${spring}, border-color 0.3s ease`,
+          flexShrink: 0,
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
         }}
       >
         <img
           src={dse_new_logo}
           alt="DSE Logo"
           style={{
-            height: 110,
+            // Image height also transitions: tall when idle, compact when active
+            height: logoCompact ? 32 : 72,
             width: "auto",
             objectFit: "contain",
             opacity: 0.9,
+            transition: `height 0.45s ${spring}`,
           }}
         />
       </div>
 
-      <div style={{ paddingTop: 65 }}>
-        <RegistrationForm
-          eventSettings={{
-            name: eventInfo.eventName,
-            date: eventInfo.eventDate,
-            workstation: stationId,
-          }}
-          searchProvider={handleSearch}
-          onSubmit={handleRegistrationComplete}
-        />
-      </div>
+      {/* Form fills the rest of the page below the logo bar */}
+      <RegistrationForm
+        eventSettings={{
+          name: eventInfo.eventName,
+          date: eventInfo.eventDate,
+          workstation: stationId,
+        }}
+        searchProvider={handleSearch}
+        onSubmit={handleRegistrationComplete}
+        onLogoCompactChange={setLogoCompact}
+      />
     </div>
   );
 };
