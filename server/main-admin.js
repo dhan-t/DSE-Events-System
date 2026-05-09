@@ -30,11 +30,20 @@ function createWindow() {
   }, 1000);
 }
 
+// ... (your existing createWindow logic) ...
+
 app.whenReady().then(createWindow);
 
+// 1. When all windows are closed, tell Electron to quit.
 app.on("window-all-closed", function () {
   if (process.platform !== "darwin") {
     app.quit();
-    process.exit(0);
   }
+});
+
+// 2. The Bulletproof Teardown: Just before the app completely dies,
+// force kill the Node process so the Express server and SQLite drop their file locks.
+app.on("will-quit", () => {
+  console.log("Shutting down backend server...");
+  process.exit(0);
 });

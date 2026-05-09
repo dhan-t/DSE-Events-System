@@ -332,11 +332,8 @@ const CreateAdmin = () => {
               marginBottom: 4,
             }}
           >
-            Provision Admin
+            Create Admin Account
           </h1>
-          <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
-            System Access Configuration
-          </p>
         </div>
 
         {/* REGISTRATION FORM */}
@@ -365,7 +362,7 @@ const CreateAdmin = () => {
             <M3Input
               icon={User}
               type="text"
-              placeholder="Administrator Username"
+              placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoFocus
@@ -373,7 +370,7 @@ const CreateAdmin = () => {
 
             <M3PasswordInput
               icon={Lock}
-              placeholder="Administrator Password"
+              placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -383,7 +380,7 @@ const CreateAdmin = () => {
             disabled={!username || !password || loading}
             loading={loading}
           >
-            {loading ? "Provisioning..." : "Create Account"}
+            {loading ? "Creating your account..." : "Create Account"}
           </FilledBtn>
         </form>
       </Card>
