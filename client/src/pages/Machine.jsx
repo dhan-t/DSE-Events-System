@@ -78,7 +78,7 @@ const Machine = () => {
     }
   };
 
-  // --- 1. PROVISIONING SCREEN (Joining) ---
+  // --- 1. CREATION SCREEN (Joining) ---
   if (!isJoined) {
     return (
       <div
@@ -93,7 +93,7 @@ const Machine = () => {
             Registration Terminal
           </h2>
           <p className="text-ky-muted text-xs font-bold uppercase tracking-widest mb-8">
-            Workstation Provisioning
+            Workstation Creation
           </p>
           <input
             type="text"

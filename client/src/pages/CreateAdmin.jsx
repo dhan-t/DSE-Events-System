@@ -283,11 +283,11 @@ const CreateAdmin = () => {
         body: JSON.stringify({ username, password }),
       });
       if (res.ok) {
-        alert("Administrator account provisioned successfully.");
+        alert("Administrator account created successfully.");
         navigate("/admin");
       } else {
         const err = await res.json();
-        setError(err.error || "Failed to provision account.");
+        setError(err.error || "Failed to create account.");
       }
     } catch (err) {
       setError("Server connection failed.");
