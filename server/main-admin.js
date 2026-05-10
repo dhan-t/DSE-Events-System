@@ -25,7 +25,7 @@ function createWindow() {
     });
   }, 1000);
 }
-
+app.disableHardwareAcceleration();
 app.whenReady().then(createWindow);
 
 app.on("window-all-closed", function () {

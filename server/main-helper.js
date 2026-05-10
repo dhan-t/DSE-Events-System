@@ -19,6 +19,7 @@ function createWindow() {
   mainWindow.loadFile(filePath, { hash: "/terminal-connect.html" });
 }
 
+app.disableHardwareAcceleration();
 app.whenReady().then(createWindow);
 
 app.on("window-all-closed", function () {
