@@ -4,13 +4,7 @@
   "extraMetadata": {
     "main": "main-admin.js"
   },
-  "files": [
-    "**/*",
-    "dist/**/*",
-    "build/**/*",
-    "!builder-helper.json",
-    "!main-helper.js"
-  ],
+  "files": ["**/*", "dist/**/*"],
   "win": {
     "target": "nsis",
     "icon": "build/icon-admin.ico"

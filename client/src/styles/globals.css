@@ -77,6 +77,23 @@ body {
   transition:
     background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
     color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Electron: Allow window dragging only on designated areas */
+  -webkit-app-region: drag;
+}
+
+/* ─── CRITICAL: Ensure all interactive elements are clickable ─── */
+button,
+input,
+textarea,
+select,
+a {
+  -webkit-app-region: no-drag;
+}
+
+/* Default pointer-events for all elements (reset blocked elements) */
+* {
+  /* Allow pointer events by default; disabled elements will override */
+  pointer-events: auto;
 }
 
 /* Chart Tooltips - Updated to match the new green theme */

@@ -75,10 +75,13 @@ const Card = ({ children, style = {}, maxWidth = 420 }) => {
         boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
         // Spring Mount Animation
         opacity: mounted ? 1 : 0,
+        visibility: mounted ? "visible" : "hidden", // CRITICAL: Completely remove from hit-test when hidden
         transform: mounted
           ? "translateY(0) scale(1)"
           : "translateY(20px) scale(0.95)",
-        transition: `opacity 0.3s ease, transform 0.6s ${spring}`,
+        transition: `opacity 0.3s ease, transform 0.6s ${spring}, visibility 0.3s ease, pointer-events 0s linear 0.3s`,
+        // Disable pointer events while animating out
+        pointerEvents: mounted ? "auto" : "none",
         ...style,
       }}
     >
@@ -178,6 +181,7 @@ const FilledBtn = ({
         gap: 8,
         transform: isPressed ? "scale(0.97)" : "scale(1)",
         transition: `transform 0.3s ${spring}, background-color 0.2s, opacity 0.2s`,
+        WebkitAppRegion: "no-drag", // CRITICAL FIX: Prevent Electron drag blocking
         ...t.labelLg,
         ...style,
       }}
@@ -208,6 +212,27 @@ const AdminLogin = () => {
       .catch((err) => console.error("Setup check failed:", err));
   }, [navigate]);
   // ────────────────────────────────────────────────────────
+
+  // ─── CRITICAL FIX: Force focus to first input to break focus trap ─────────
+  useEffect(() => {
+    // Reset focus from previous component (CreateAdmin might be holding it)
+    document.body.focus();
+
+    // Force a repaint to invalidate Electron's hit-test cache
+    // This fixes the "alt-tab bug" where clicks don't register
+    setTimeout(() => {
+      const firstInput = document.querySelector('input[type="text"]');
+      if (firstInput) {
+        // Small delay ensures the input is fully rendered
+        firstInput.focus();
+        firstInput.click(); // Pre-focus the input
+      }
+    }, 100);
+
+    // Force Chromium to recalculate layout (fixes rendering lag)
+    window.dispatchEvent(new Event("resize"));
+  }, []);
+  // ────────────────────────────────────────────────────────────────────────
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -343,6 +368,7 @@ const AdminLogin = () => {
               color: "var(--color-muted)",
               padding: "8px 16px",
               transition: "color 0.2s ease",
+              WebkitAppRegion: "no-drag", // CRITICAL FIX: Prevent Electron drag blocking
             }}
             onMouseEnter={(e) =>
               (e.currentTarget.style.color = "var(--color-accent)")

@@ -947,6 +947,7 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
   const webcamRef = useRef(null);
   const [previewing, setPreviewing] = useState(!!photo);
   const [shutterPressed, setShutterPressed] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
 
   const capture = useCallback(() => {
     const img = webcamRef.current?.getScreenshot();
@@ -955,6 +956,11 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
       setPreviewing(true);
     }
   }, [setPhoto]);
+
+  const handleUserMediaError = (error) => {
+    console.error("Camera access error:", error);
+    setCameraError("Camera not available. Please check permissions.");
+  };
 
   return (
     <Overlay>
@@ -984,59 +990,109 @@ const StepPhoto = ({ photo, setPhoto, onNext, onBack, onStepClick }) => {
         >
           {!previewing ? (
             <>
-              <Webcam
-                audio={false}
-                ref={webcamRef}
-                screenshotFormat="image/jpeg"
-                mirrored
-                videoConstraints={{ facingMode: "user" }}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  pointerEvents: "none",
-                }}
-              >
-                <svg
-                  viewBox="0 0 100 130"
-                  style={{ width: "28%", opacity: 0.4 }}
-                  fill="none"
-                >
-                  <ellipse
-                    cx="50"
-                    cy="48"
-                    rx="28"
-                    ry="38"
-                    stroke="white"
-                    strokeWidth="2"
-                    strokeDasharray="5 5"
-                  />
-                  <path
-                    d="M 8 130 C 8 100, 92 100, 92 130"
-                    stroke="white"
-                    strokeWidth="2"
-                    strokeDasharray="5 5"
-                  />
-                </svg>
-                <p
+              {cameraError ? (
+                <div
                   style={{
-                    ...t.bodySm,
-                    color: "rgba(255,255,255,0.72)",
-                    marginTop: 10,
-                    backgroundColor: "rgba(0,0,0,0.32)",
-                    padding: "3px 12px",
-                    borderRadius: 100,
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "rgba(0,0,0,0.8)",
                   }}
                 >
-                  Position your face within the guide
-                </p>
-              </div>
+                  <p
+                    style={{
+                      ...t.bodyMd,
+                      color: "#ef4444",
+                      textAlign: "center",
+                      padding: "20px",
+                    }}
+                  >
+                    {cameraError}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setCameraError(null);
+                      setPreviewing(false);
+                    }}
+                    style={{
+                      marginTop: 16,
+                      padding: "8px 24px",
+                      backgroundColor: "var(--color-accent)",
+                      color: "var(--color-bg)",
+                      border: "none",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      ...t.labelSm,
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Webcam
+                    audio={false}
+                    ref={webcamRef}
+                    screenshotFormat="image/jpeg"
+                    mirrored
+                    videoConstraints={{ facingMode: "user" }}
+                    onUserMediaError={handleUserMediaError}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    <svg
+                      viewBox="0 0 100 130"
+                      style={{ width: "28%", opacity: 0.4 }}
+                      fill="none"
+                    >
+                      <ellipse
+                        cx="50"
+                        cy="48"
+                        rx="28"
+                        ry="38"
+                        stroke="white"
+                        strokeWidth="2"
+                        strokeDasharray="5 5"
+                      />
+                      <path
+                        d="M 8 130 C 8 100, 92 100, 92 130"
+                        stroke="white"
+                        strokeWidth="2"
+                        strokeDasharray="5 5"
+                      />
+                    </svg>
+                    <p
+                      style={{
+                        ...t.bodySm,
+                        color: "rgba(255,255,255,0.72)",
+                        marginTop: 10,
+                        backgroundColor: "rgba(0,0,0,0.32)",
+                        padding: "3px 12px",
+                        borderRadius: 100,
+                      }}
+                    >
+                      Position your face within the guide
+                    </p>
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <img
@@ -1432,7 +1488,7 @@ const StepDone = ({ onReset, user, isProxy, repName, photo, signature }) => {
               marginTop: 0,
             }}
           >
-            Finish & next attendee ({countdown}s)
+            You can close this anytime ({countdown}s)
           </FilledBtn>
         </div>
       </div>

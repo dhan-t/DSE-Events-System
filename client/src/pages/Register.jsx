@@ -477,7 +477,7 @@ const Register = () => {
             />
             <InfoBox
               icon={Calendar}
-              label="Current event"
+              label="Previous event"
               primary={eventInfo.eventName}
               secondary={eventInfo.eventDate || "No date set"}
             />

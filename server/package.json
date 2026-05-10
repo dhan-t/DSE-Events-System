@@ -1,26 +1,37 @@
 {
-  "name": "dse-events-system",
+  "name": "server",
   "version": "1.0.0",
-  "main": "main-admin.js",
+  "description": "",
+  "main": "index.js",
   "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
     "start:admin": "electron main-admin.js",
-    "start:helper": "electron main-helper.js",
-    "build:admin": "electron-builder --win --config builder-admin.json",
-    "build:helper": "electron-builder --win --config builder-helper.json"
+    "start:terminal": "electron main-terminal.js",
+    "build:admin": "electron-builder --config builder-admin.json",
+    "build:helper": "electron-builder --config builder-helper.json"
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^11.0.0",
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
+    "better-sqlite3": "^12.9.0",
+    "cors": "^2.8.6",
+    "csv-parser": "^3.2.0",
+    "express": "^5.2.1",
+    "json2csv": "^6.0.0-alpha.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
-    "multer": "^1.4.5-lts.1",
-    "socket.io": "^4.7.5",
+    "knex": "^3.2.9",
+    "multer": "^2.1.1",
+    "socket.io": "^4.8.3",
+    "sqlite": "^5.1.1",
+    "sqlite3": "^6.0.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "electron": "^28.3.3",
-    "electron-builder": "^24.13.3"
+    "electron": "^41.3.0",
+    "electron-builder": "^26.8.1"
   }
 }

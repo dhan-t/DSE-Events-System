@@ -509,6 +509,7 @@ const Sidebar = ({
           </div>
         </div>
         <button
+          onClick={onLogout}
           style={{
             display: "flex",
             alignItems: "center",
@@ -637,7 +638,7 @@ const RerunModal = ({ event, onClose, onConfirm, loading }) => {
         >
           Reactivating{" "}
           <span style={{ color: "var(--color-text)", fontWeight: 600 }}>
-            {event?.displayName || event?.name}
+            {event?.displayName}
           </span>
           . Choose how previous registrations are handled.
         </p>
@@ -721,7 +722,6 @@ const PasswordModal = ({ username, onClose, onConfirm }) => {
   const handleSubmit = async () => {
     if (!pw1 || !pw2) return setError("Both fields are required.");
     if (pw1 !== pw2) return setError("Passwords do not match.");
-    if (pw1.length < 6) return setError("Minimum 6 characters.");
     setError("");
     setLoading(true);
     await onConfirm(username, pw1);

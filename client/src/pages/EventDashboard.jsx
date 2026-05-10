@@ -202,9 +202,9 @@ const EventDashboard = () => {
       .then((res) => res.json())
       .then((data) => {
         setCurrentEvent({
-          name: data.eventName,
-          date: data.eventDate,
-          status: data.eventStatus,
+          name: data?.eventName || data?.name || "No Event Loaded",
+          date: data?.eventDate || data?.date || "",
+          status: data?.eventStatus || data?.status || "empty",
         });
         fetch(`${SERVER_URL}/api/admin/registrations`)
           .then((r) => r.json())
@@ -365,7 +365,7 @@ const EventDashboard = () => {
 
   const handleBackToDashboard = () => {
     if (socketRef.current) socketRef.current.disconnect();
-    navigate(-1);
+    navigate("/admin/dashboard");
   };
 
   return (
@@ -431,7 +431,7 @@ const EventDashboard = () => {
             </p>
           </div>
           <h1 style={{ ...t.displayMd, color: "var(--color-text)" }}>
-            {currentEvent.name || "AWAITING INITIALIZATION"}
+            {currentEvent.name || "Loading Event..."}
           </h1>
         </div>
 

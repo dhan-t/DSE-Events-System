@@ -22,12 +22,16 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen selection:bg-ky-accent selection:text-ky-text bg-ky-bg text-ky-text">
+    <div
+      className="min-h-screen selection:bg-ky-accent selection:text-ky-text bg-ky-bg text-ky-text"
+      style={{ WebkitAppRegion: "no-drag" }} // Ensure entire app content is clickable
+    >
       <HashRouter>
         {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
           className="fixed bottom-6 left-6 p-3 rounded-full bg-ky-surface border border-ky-border hover:border-ky-button-primary transition-all z-50 hover:scale-110 active:scale-95"
+          style={{ WebkitAppRegion: "no-drag" }} // CRITICAL FIX: Prevent Electron drag blocking
         >
           {isLight ? <Moon size={20} /> : <Sun size={20} />}
         </button>

@@ -157,10 +157,7 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
             Registration Data
           </h2>
         )}
-        <div style={{ display: "flex", gap: 16, color: m1.iconCol }}>
-          <Filter size={24} style={{ cursor: "pointer" }} />
-          <MoreVertical size={24} style={{ cursor: "pointer" }} />
-        </div>
+        <div style={{ display: "flex", gap: 16, color: m1.iconCol }}></div>
       </div>
 
       {/* 2. M1 Table Container (Scrollable) */}
@@ -228,7 +225,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                         : col === "id"
                           ? "BSP ID"
                           : "Registration Time"}
-                    <SortIcon column={col} />
                   </div>
                 </th>
               ))}
