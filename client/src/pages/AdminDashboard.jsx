@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useElectronDragRegionFix } from "../hooks/useElectronDragRegionFix";
 import {
   Home,
   UserPlus,
@@ -224,9 +225,14 @@ const M3Input = ({
   );
 };
 
-const ModalOverlay = ({ children, onClose }) => {
+const ModalOverlay = ({ children, onClose, isOpen = true }) => {
   const [mounted, setMounted] = useState(false);
+
   useEffect(() => setMounted(true), []);
+
+  // When modal closes, ensure pointer-events is disabled during transition
+  const isClosing = !isOpen && mounted;
+
   return (
     <div
       style={{
@@ -238,8 +244,10 @@ const ModalOverlay = ({ children, onClose }) => {
         justifyContent: "center",
         backgroundColor: "rgba(0,0,0,0.6)",
         backdropFilter: "blur(4px)",
-        opacity: mounted ? 1 : 0,
+        opacity: mounted && isOpen ? 1 : 0,
         transition: "opacity 0.3s ease",
+        // CRITICAL: Disable pointer events when closing to prevent blocking content
+        pointerEvents: isClosing ? "none" : "auto",
       }}
     >
       <div
@@ -247,10 +255,12 @@ const ModalOverlay = ({ children, onClose }) => {
           width: "100%",
           maxWidth: 420,
           padding: 24,
-          transform: mounted
-            ? "scale(1) translateY(0)"
-            : "scale(0.95) translateY(20px)",
+          transform:
+            mounted && isOpen
+              ? "scale(1) translateY(0)"
+              : "scale(0.95) translateY(20px)",
           transition: `all 0.5s ${spring}`,
+          pointerEvents: isClosing ? "none" : "auto",
         }}
       >
         {children}
@@ -604,10 +614,10 @@ const StatCard = ({ icon: Icon, label, value, delay = "0s" }) => {
 };
 
 // ─── Modals ────────────────────────────────────────────────────────────────────
-const RerunModal = ({ event, onClose, onConfirm, loading }) => {
+const RerunModal = ({ event, onClose, onConfirm, loading, isOpen = true }) => {
   const [allowNew, setAllowNew] = useState(true);
   return (
-    <ModalOverlay>
+    <ModalOverlay isOpen={isOpen} onClose={onClose}>
       <Card style={{ padding: 32 }}>
         <div
           style={{
@@ -712,7 +722,7 @@ const RerunModal = ({ event, onClose, onConfirm, loading }) => {
   );
 };
 
-const PasswordModal = ({ username, onClose, onConfirm }) => {
+const PasswordModal = ({ username, onClose, onConfirm, isOpen = true }) => {
   const [pw1, setPw1] = useState("");
   const [pw2, setPw2] = useState("");
   const [show, setShow] = useState(false);
@@ -729,7 +739,7 @@ const PasswordModal = ({ username, onClose, onConfirm }) => {
   };
 
   return (
-    <ModalOverlay>
+    <ModalOverlay isOpen={isOpen} onClose={onClose}>
       <Card style={{ padding: 32 }}>
         <div
           style={{
@@ -813,7 +823,7 @@ const PasswordModal = ({ username, onClose, onConfirm }) => {
   );
 };
 
-const RemoveModal = ({ username, onClose, onConfirm }) => {
+const RemoveModal = ({ username, onClose, onConfirm, isOpen = true }) => {
   const [loading, setLoading] = useState(false);
   const handleConfirm = async () => {
     setLoading(true);
@@ -822,7 +832,7 @@ const RemoveModal = ({ username, onClose, onConfirm }) => {
   };
 
   return (
-    <ModalOverlay>
+    <ModalOverlay isOpen={isOpen} onClose={onClose}>
       <Card style={{ padding: 32, textAlign: "center" }}>
         <div
           style={{
@@ -869,7 +879,7 @@ const RemoveModal = ({ username, onClose, onConfirm }) => {
   );
 };
 
-const AddAdminModal = ({ onClose, onConfirm }) => {
+const AddAdminModal = ({ onClose, onConfirm, isOpen = true }) => {
   const [username, setUsername] = useState("");
   const [pw1, setPw1] = useState("");
   const [pw2, setPw2] = useState("");
@@ -889,7 +899,7 @@ const AddAdminModal = ({ onClose, onConfirm }) => {
   };
 
   return (
-    <ModalOverlay>
+    <ModalOverlay isOpen={isOpen} onClose={onClose}>
       <Card style={{ padding: 32 }}>
         <div
           style={{
@@ -1210,24 +1220,39 @@ const SettingsPage = () => {
       </Card>
 
       {isAddModalOpen && (
-        <AddAdminModal
+        <ModalOverlay
+          isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
-          onConfirm={handleAddAdmin}
-        />
+        >
+          <AddAdminModal
+            onClose={() => setIsAddModalOpen(false)}
+            onConfirm={handleAddAdmin}
+          />
+        </ModalOverlay>
       )}
       {passwordTarget && (
-        <PasswordModal
-          username={passwordTarget}
+        <ModalOverlay
+          isOpen={!!passwordTarget}
           onClose={() => setPasswordTarget(null)}
-          onConfirm={handleUpdatePassword}
-        />
+        >
+          <PasswordModal
+            username={passwordTarget}
+            onClose={() => setPasswordTarget(null)}
+            onConfirm={handleUpdatePassword}
+          />
+        </ModalOverlay>
       )}
       {removeTarget && (
-        <RemoveModal
-          username={removeTarget}
+        <ModalOverlay
+          isOpen={!!removeTarget}
           onClose={() => setRemoveTarget(null)}
-          onConfirm={handleRemove}
-        />
+        >
+          <RemoveModal
+            username={removeTarget}
+            onClose={() => setRemoveTarget(null)}
+            onConfirm={handleRemove}
+          />
+        </ModalOverlay>
       )}
     </div>
   );
@@ -1576,6 +1601,9 @@ const AdminDashboard = () => {
   const [activePage, setActivePage] = useState("home");
   const [isLight, setIsLight] = useState(false);
   const [adminUser, setAdminUser] = useState(null);
+
+  // CRITICAL FIX: Force Electron drag-region recalculation after component mount
+  useElectronDragRegionFix([]);
 
   useEffect(() => {
     const user = localStorage.getItem("adminUser");

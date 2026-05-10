@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useElectronDragRegionFix } from "../hooks/useElectronDragRegionFix";
 import {
   Users,
   Target,
@@ -341,9 +342,13 @@ const FileUploadZone = ({ file, setFile }) => {
   );
 };
 
-const ModalOverlay = ({ children }) => {
+const ModalOverlay = ({ children, isOpen = true, onClose }) => {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // When modal closes, ensure pointer-events is disabled during transition
+  const isClosing = !isOpen && mounted;
+
   return (
     <div
       style={{
@@ -355,19 +360,23 @@ const ModalOverlay = ({ children }) => {
         justifyContent: "center",
         backgroundColor: "rgba(0,0,0,0.6)",
         backdropFilter: "blur(4px)",
-        opacity: mounted ? 1 : 0,
+        opacity: mounted && isOpen ? 1 : 0,
         transition: "opacity 0.3s ease",
         padding: 24,
+        // CRITICAL: Disable pointer events when closing to prevent blocking content
+        pointerEvents: isClosing ? "none" : "auto",
       }}
     >
       <div
         style={{
           width: "100%",
           maxWidth: 420,
-          transform: mounted
-            ? "scale(1) translateY(0)"
-            : "scale(0.95) translateY(20px)",
+          transform:
+            mounted && isOpen
+              ? "scale(1) translateY(0)"
+              : "scale(0.95) translateY(20px)",
           transition: `all 0.5s ${spring}`,
+          pointerEvents: isClosing ? "none" : "auto",
         }}
       >
         {children}
@@ -403,6 +412,9 @@ const AdminPage = () => {
   const [formDate, setFormDate] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const socketRef = useRef(null);
+
+  // CRITICAL FIX: Force Electron drag-region recalculation after component mount
+  useElectronDragRegionFix([]);
 
   useEffect(() => {
     setMounted(true);
@@ -1546,7 +1558,10 @@ const AdminPage = () => {
 
       {/* END MODAL */}
       {showEndModal && (
-        <ModalOverlay>
+        <ModalOverlay
+          isOpen={showEndModal}
+          onClose={() => setShowEndModal(false)}
+        >
           <Card style={{ padding: 40, textAlign: "center" }}>
             <div
               style={{

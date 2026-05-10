@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useElectronDragRegionFix } from "../hooks/useElectronDragRegionFix";
 import io from "socket.io-client";
 import {
   RotateCcw,
@@ -193,6 +194,9 @@ const EventDashboard = () => {
     proxies: 0,
   });
   const [endingEvent, setEndingEvent] = useState(false);
+
+  // CRITICAL FIX: Force Electron drag-region recalculation after component mount
+  useElectronDragRegionFix([]);
 
   useEffect(() => {
     if (!localStorage.getItem("adminUser")) navigate("/admin");
