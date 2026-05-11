@@ -253,6 +253,9 @@ io.on("connection", (socket) => {
       db.prepare("SELECT value FROM settings WHERE key = 'eventStatus'").get()
         ?.value || "empty";
     const eventName = getEventName();
+    const eventDate =
+      db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+        ?.value || "";
 
     const machineInfo = {
       id: socket.id,
@@ -279,7 +282,13 @@ io.on("connection", (socket) => {
     );
 
     io.emit("update_machines", Array.from(activeMachines.values()));
-    socket.emit("status_change", { status: eventStatus });
+
+    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+    socket.emit("status_change", {
+      status: eventStatus,
+      eventName,
+      eventDate,
+    });
   });
 
   socket.on("disconnect", () => {
@@ -424,7 +433,13 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
       })();
 
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-      io.emit("status_change", { status: "waiting" });
+
+      // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+      io.emit("status_change", {
+        status: "waiting",
+        eventName,
+        eventDate,
+      });
       res.json({ success: true, count: results.length });
     } else {
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
@@ -558,7 +573,18 @@ app.post("/api/admin/start-event", (req, res) => {
     db.prepare(
       "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
     ).run(new Date().toISOString());
-    io.emit("status_change", { status: "active" });
+
+    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+    const eventName = getEventName();
+    const eventDate =
+      db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+        ?.value || "";
+
+    io.emit("status_change", {
+      status: "active",
+      eventName,
+      eventDate,
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: "Failed to flip switch" });
@@ -571,7 +597,17 @@ app.post("/api/admin/end-event", (req, res) => {
   db.prepare(
     "UPDATE settings SET value = 'ended' WHERE key = 'eventStatus'",
   ).run();
-  io.emit("status_change", { status: "ended" });
+
+  // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+  const eventDate =
+    db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+      ?.value || "";
+
+  io.emit("status_change", {
+    status: "ended",
+    eventName,
+    eventDate,
+  });
   console.log(`🛑 Event Ended. Registrations locked and saved.`);
   res.json({ success: true });
 });
@@ -591,7 +627,13 @@ app.post("/api/admin/reset-system", (req, res) => {
         "UPDATE settings SET value = '' WHERE key = 'eventDate'",
       ).run();
     })();
-    io.emit("status_change", { status: "empty" });
+
+    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+    io.emit("status_change", {
+      status: "empty",
+      eventName: "",
+      eventDate: "",
+    });
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: "Failed to reset system" });
@@ -749,7 +791,16 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
       ).run(new Date().toISOString());
     })();
 
-    io.emit("status_change", { status: "active" });
+    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
+    const eventDate =
+      db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+        ?.value || "";
+
+    io.emit("status_change", {
+      status: "active",
+      eventName,
+      eventDate,
+    });
     res.json({ success: true, session: nextNum });
   } catch (err) {
     console.error("❌ Rerun Error:", err);
@@ -1269,26 +1320,42 @@ app.get("/api/admin/stats", (req, res) => {
     )
     .get(currentSessionNum).count;
 
+  // ─── BUG 4 FIX: Return null uptime if event hasn't started yet ──────────────
   const lastStart = db
     .prepare("SELECT value FROM settings WHERE key = 'last_start_time'")
     .get()?.value;
-  const startMs = lastStart ? new Date(lastStart).getTime() : serverStartTime;
-  const diff = Date.now() - startMs;
-  const hours = Math.floor(diff / 3600000)
-    .toString()
-    .padStart(2, "0");
-  const mins = Math.floor((diff % 3600000) / 60000)
-    .toString()
-    .padStart(2, "0");
-  const secs = Math.floor((diff % 60000) / 1000)
-    .toString()
-    .padStart(2, "0");
+
+  let uptime = null;
+
+  // Only calculate uptime if last_start_time is set and not the epoch default
+  if (
+    lastStart &&
+    lastStart !== "1970-01-01 00:00:00" &&
+    lastStart !== "1970-01-01T00:00:00.000Z"
+  ) {
+    const startMs = new Date(lastStart).getTime();
+    const diff = Date.now() - startMs;
+
+    // Only return uptime if the difference is valid (positive and not NaN)
+    if (diff >= 0 && !isNaN(diff)) {
+      const hours = Math.floor(diff / 3600000)
+        .toString()
+        .padStart(2, "0");
+      const mins = Math.floor((diff % 3600000) / 60000)
+        .toString()
+        .padStart(2, "0");
+      const secs = Math.floor((diff % 60000) / 1000)
+        .toString()
+        .padStart(2, "0");
+      uptime = `${hours}:${mins}:${secs}`;
+    }
+  }
 
   res.json({
     totalGuests,
     attendees,
     proxies,
-    uptime: `${hours}:${mins}:${secs}`,
+    uptime,
     percentQuota:
       totalGuests > 0 ? ((attendees / totalGuests) * 100).toFixed(1) : 0,
   });

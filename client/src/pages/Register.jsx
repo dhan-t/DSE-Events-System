@@ -271,6 +271,8 @@ const InfoBox = ({ icon: Icon, label, primary, secondary }) => (
 // ─── Main ─────────────────────────────────────────────────────────────────────
 const Register = () => {
   const socketRef = useRef(null);
+  const queryParamsProcessed = useRef(false);
+
   const savedOwner = window.localStorage.getItem("machineOwner") || "";
   const savedStation = window.localStorage.getItem("stationId") || "";
 
@@ -288,6 +290,31 @@ const Register = () => {
   // It is true whenever the user has interacted past the search screen (step > 0)
   // OR when the search input is focused on step 0.
   const [logoCompact, setLogoCompact] = useState(false);
+
+  // ─── BUG 1 FIX: Read masterIp from query string and save to localStorage ─────
+  // This runs once on mount to extract the IP from the URL and clean it up
+  useEffect(() => {
+    if (queryParamsProcessed.current) return;
+    queryParamsProcessed.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const masterIpParam = params.get("masterIp");
+
+    if (masterIpParam) {
+      // Save the master IP to this origin's localStorage for persistence
+      const masterUrl = `http://${masterIpParam}:5000`;
+      window.localStorage.setItem("masterUrl", masterUrl);
+
+      // Clean the URL to remove the query parameter from browser history
+      window.history.replaceState(null, "", window.location.pathname);
+    } else {
+      // Fallback: use previously saved value if it exists
+      const savedUrl = window.localStorage.getItem("masterUrl");
+      if (!savedUrl) {
+        window.localStorage.setItem("masterUrl", SERVER_URL);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const sync = async () => {
@@ -309,6 +336,24 @@ const Register = () => {
     sync();
   }, []);
 
+  // ─── BUG 3 FIX: Force repaint on mount ──────────────────────────────────────
+  // When the component first mounts, trigger a window repaint to make it interactive
+  useEffect(() => {
+    const forceRepaint = async () => {
+      if (window.electronAPI && window.electronAPI.forceRepaint) {
+        try {
+          await window.electronAPI.forceRepaint();
+        } catch (err) {
+          console.debug(
+            "Force repaint on mount failed (expected in browser):",
+            err,
+          );
+        }
+      }
+    };
+    forceRepaint();
+  }, []);
+
   useEffect(() => {
     if (!isJoined) return;
     socketRef.current = io(SOCKET_URL);
@@ -319,9 +364,32 @@ const Register = () => {
       });
       setIsSyncing(false);
     });
+
+    // ─── BUG 2 FIX: Merge eventName and eventDate from status_change payload ────
     socketRef.current.on("status_change", (data) => {
-      setEventInfo((prev) => ({ ...prev, eventStatus: data.status }));
+      setEventInfo((prev) => {
+        const updated = { ...prev, eventStatus: data.status };
+        // If the backend enriches the payload with eventName and eventDate, use them
+        if (data.eventName !== undefined) updated.eventName = data.eventName;
+        if (data.eventDate !== undefined) updated.eventDate = data.eventDate;
+        return updated;
+      });
+
+      // ─── BUG 3 FIX: Force repaint when status changes ────────────────────────
+      if (window.electronAPI && window.electronAPI.forceRepaint) {
+        try {
+          window.electronAPI.forceRepaint().catch((err) => {
+            console.debug(
+              "Force repaint on status change failed (expected in browser):",
+              err,
+            );
+          });
+        } catch (err) {
+          console.debug("Force repaint on status change error:", err);
+        }
+      }
     });
+
     return () => {
       socketRef.current?.disconnect();
     };

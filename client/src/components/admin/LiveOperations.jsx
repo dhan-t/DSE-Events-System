@@ -402,7 +402,7 @@ const LiveOperations = () => {
         <MetricCard
           icon={<Clock size={24} />}
           label="Event Uptime"
-          value={stats.uptime}
+          value={stats.uptime || "—"}
           color="var(--color-text)"
           mono
           delay="0.3s"

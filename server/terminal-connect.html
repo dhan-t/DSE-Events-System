@@ -269,12 +269,10 @@
           btn.innerHTML = `Connecting...`;
 
           setTimeout(() => {
-            // Save the master IP for the React frontend to use for API calls
-            localStorage.setItem("masterUrl", `http://${ip}:5000`);
-
-            // Redirect the window to the Admin Laptop's hosted frontend
-            // Note: The Express server in index.js serves the 'dist' folder
-            window.location.href = `http://${ip}:5000/machine`;
+            // Redirect to the React app with the IP as a query parameter.
+            // Register.jsx will read this, save it to its own origin's localStorage,
+            // and clean the URL from the browser history.
+            window.location.href = `http://${ip}:5000/machine?masterIp=${encodeURIComponent(ip)}`;
           }, 400);
         } else {
           ipInput.style.borderColor = "#ef4444";

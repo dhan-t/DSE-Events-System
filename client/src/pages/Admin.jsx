@@ -1099,7 +1099,7 @@ const AdminPage = () => {
           <MetricCard
             icon={Activity}
             label="System Uptime"
-            value={stats.uptime}
+            value={stats.uptime || "—"}
             delay="0.3s"
           />
         </div>
