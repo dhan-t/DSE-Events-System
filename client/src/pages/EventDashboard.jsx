@@ -306,8 +306,39 @@ const EventDashboard = () => {
     }
   };
 
-  const handleExportExcel = () =>
-    window.open(`${SERVER_URL}/api/admin/export/xlsx`, "_blank");
+  const handleExportExcel = async () => {
+    try {
+      const res = await fetch(`${SERVER_URL}/api/admin/export/xlsx`);
+
+      if (!res.ok) {
+        return alert("Failed to export Excel file.");
+      }
+
+      // Extract filename from headers
+      const disposition = res.headers.get("Content-Disposition");
+      let filename = "Attendance.xlsx";
+
+      if (disposition && disposition.includes("filename=")) {
+        filename = disposition.split("filename=")[1].replace(/["']/g, "");
+      }
+
+      // Create downloadable blob
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+
+      document.body.appendChild(link);
+      link.click();
+
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert("Network error. Could not export Excel file.");
+    }
+  };
 
   const handleGeneratePDF = async () => {
     try {
