@@ -8,43 +8,12 @@ const getDynamicServerUrl = () => {
     // ─────────────────────────────────────────────────────────────
     const params = new URLSearchParams(window.location.search);
     const masterIpParam = params.get("masterIp");
-
     if (masterIpParam) {
-      const newUrl = `http://${masterIpParam}:5000`;
-
-      try {
-        localStorage.setItem("masterUrl", newUrl);
-      } catch (err) {
-        console.warn("Failed to save masterUrl:", err);
-      }
-
-      console.log("🌐 Using masterIp from URL:", newUrl);
-      return newUrl;
+      sessionStorage.setItem("masterUrl", `http://${masterIpParam}:5000`);
+      // Don't clean the URL here — HashRouter owns the URL now
     }
-
-    // ─────────────────────────────────────────────────────────────
-    // 2. IF OPENED FROM AN ACTUAL SERVER HOST
-    // Example:
-    // http://192.168.1.5:5000
-    // ─────────────────────────────────────────────────────────────
-    if (
-      window.location.protocol.startsWith("http") &&
-      window.location.hostname &&
-      window.location.hostname !== "localhost" &&
-      window.location.hostname !== "127.0.0.1"
-    ) {
-      const detectedUrl = `${window.location.protocol}//${window.location.hostname}:5000`;
-
-      console.log("🌐 Using detected network host:", detectedUrl);
-
-      try {
-        localStorage.setItem("masterUrl", detectedUrl);
-      } catch (err) {
-        console.warn("Failed to cache detected URL:", err);
-      }
-
-      return detectedUrl;
-    }
+    const SERVER_URL =
+      sessionStorage.getItem("masterUrl") || "http://localhost:5000";
 
     // ─────────────────────────────────────────────────────────────
     // 3. LOCALSTORAGE CACHE
