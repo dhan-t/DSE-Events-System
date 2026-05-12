@@ -1,3 +1,4 @@
+// new index
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -51,20 +52,39 @@ const getCurrentSessionFolder = (eventName) => {
   const sessionAttr = db
     .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
     .get();
-  if (sessionAttr && sessionAttr.value) return sessionAttr.value;
+
+  if (sessionAttr && sessionAttr.value) {
+    return sessionAttr.value;
+  }
 
   const eventFolder = getEventFolder(eventName);
-  if (!fs.existsSync(eventFolder)) return "session_1";
+
+  if (!fs.existsSync(eventFolder)) {
+    return "session_1";
+  }
 
   const folders = fs
     .readdirSync(eventFolder)
     .filter((f) => f.startsWith("session_"));
-  if (folders.length === 0) return "session_1";
+
+  if (folders.length === 0) {
+    return "session_1";
+  }
 
   const numbers = folders
     .map((f) => parseInt(f.replace("session_", "")))
     .filter((n) => !isNaN(n));
+
   return `session_${Math.max(...numbers)}`;
+};
+
+const getCurrentSessionNumber = () => {
+  const currentSessionPath =
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1";
+
+  return parseInt(currentSessionPath.replace("session_", "")) || 1;
 };
 
 const ensureEventFolders = (eventName) => {
@@ -140,6 +160,12 @@ const getEventName = () =>
     ?.value || "unnamed_event";
 
 // ─── 5. MULTI-SHEET EXPORT ENGINE ─────────────────────────────────────────────
+// ⚠️  CRITICAL: getAttendanceLogFileName is the single source of truth for the
+// attendance log filename. Both saveRegisteredLogToDisk (writer) and
+// rerun-old-event (reader) call this helper so the name can never drift apart.
+const getAttendanceLogFileName = (eventName) =>
+  `${sanitizeFileName(eventName)}_attendance_log.xlsx`;
+
 const saveRegisteredLogToDisk = (eventName) => {
   const guests = db.prepare("SELECT * FROM guests").all();
   if (guests.length === 0) return null;
@@ -159,9 +185,11 @@ const saveRegisteredLogToDisk = (eventName) => {
       Gender: guest.gender,
       "Cellphone Number": guest.phone,
       "Department/Remarks": guest.dept,
+      // Comma-separated list of session numbers the guest attended, e.g. "1,2"
       "Sessions Attended": guest.sessions_attended || "",
     };
-    const history = (guest.sessions_attended || "").split(",");
+    // Add a per-session YES/NO column for every session that has ever run
+    const history = (guest.sessions_attended || "").split(",").filter(Boolean);
     for (let i = 1; i <= currentSessionNum; i++) {
       row[`SESSION_${i}`] = history.includes(i.toString()) ? "YES" : "NO";
     }
@@ -174,6 +202,8 @@ const saveRegisteredLogToDisk = (eventName) => {
   );
 
   // SHEETS 2–N: SESSION AUDIT LOGS
+  // One sheet per session, named "Session_1", "Session_2", … (capital S, underscore).
+  // Always write the sheet even if empty so reruns can detect every past session.
   const allLogs = db
     .prepare(
       `SELECT l.*, g.name, g.id as empId, g.dept
@@ -187,32 +217,31 @@ const saveRegisteredLogToDisk = (eventName) => {
     const sessionLogs = allLogs.filter(
       (log) => log.sessionNum === i.toString(),
     );
-    if (sessionLogs.length > 0) {
-      const sessionData = sessionLogs.map((log) => ({
-        CLIENTID: log.clientId,
-        "EMPLOYEE ID": log.empId || "N/A",
-        "Name of Client": log.name,
-        Department: log.dept,
-        "Registration Time": log.regTime,
-        "Authorized Claim": log.isAuthorizedClaim === 1 ? "YES" : "NO",
-        "Representative Name": log.representativeName || "N/A",
-        "Captured Photo": log.photoPath
-          ? `${baseUrl}/assets/${log.photoPath}`
-          : "N/A",
-        Signature: log.sigPath ? `${baseUrl}/assets/${log.sigPath}` : "N/A",
-        Workstation: log.workstation || "",
-      }));
-      xlsx.utils.book_append_sheet(
-        wb,
-        xlsx.utils.json_to_sheet(sessionData),
-        `Session_${i}`,
-      );
-    }
+    const sessionData = sessionLogs.map((log) => ({
+      CLIENTID: log.clientId,
+      "EMPLOYEE ID": log.empId || "N/A",
+      "Name of Client": log.name,
+      Department: log.dept,
+      "Registration Time": log.regTime,
+      "Authorized Claim": log.isAuthorizedClaim === 1 ? "YES" : "NO",
+      "Representative Name": log.representativeName || "N/A",
+      "Captured Photo": log.photoPath
+        ? `${baseUrl}/assets/${log.photoPath}`
+        : "N/A",
+      Signature: log.sigPath ? `${baseUrl}/assets/${log.sigPath}` : "N/A",
+      Workstation: log.workstation || "",
+    }));
+    xlsx.utils.book_append_sheet(
+      wb,
+      xlsx.utils.json_to_sheet(sessionData),
+      `Session_${i}`,
+    );
   }
 
-  const fileName = `${sanitizeFileName(eventName)}_attendance_log.xlsx`;
+  const fileName = getAttendanceLogFileName(eventName);
   const filePath = path.join(eventFolder, fileName);
   xlsx.writeFile(wb, filePath);
+  console.log(`💾 Attendance log saved → ${filePath}`);
 
   return { filePath, fileName, wb };
 };
@@ -283,7 +312,6 @@ io.on("connection", (socket) => {
 
     io.emit("update_machines", Array.from(activeMachines.values()));
 
-    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
     socket.emit("status_change", {
       status: eventStatus,
       eventName,
@@ -327,12 +355,9 @@ io.on("connection", (socket) => {
 // ─── 8. API ROUTES ────────────────────────────────────────────────────────────
 app.get("/api/admin/check-setup", (req, res) => {
   try {
-    // Count how many admin accounts exist
     const userCount = db
       .prepare("SELECT COUNT(*) as count FROM users")
       .get().count;
-
-    // Returns true if at least 1 admin exists, false if the database is empty
     res.json({ isSetup: userCount > 0 });
   } catch (err) {
     res.status(500).json({ error: "Failed to check system setup." });
@@ -364,7 +389,6 @@ app.get("/api/admin/registrations", (req, res) => {
       .get()?.value || "session_1";
   const currentSessionNum = currentSessionPath.replace("session_", "");
 
-  // JOIN guests with attendance_logs to get the regTime for the table
   const data = db
     .prepare(
       `
@@ -434,7 +458,6 @@ app.post("/api/admin/upload-masterlist", upload.single("file"), (req, res) => {
 
       if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
 
-      // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
       io.emit("status_change", {
         status: "waiting",
         eventName,
@@ -574,7 +597,6 @@ app.post("/api/admin/start-event", (req, res) => {
       "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
     ).run(new Date().toISOString());
 
-    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
     const eventName = getEventName();
     const eventDate =
       db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
@@ -598,7 +620,6 @@ app.post("/api/admin/end-event", (req, res) => {
     "UPDATE settings SET value = 'ended' WHERE key = 'eventStatus'",
   ).run();
 
-  // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
   const eventDate =
     db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
       ?.value || "";
@@ -628,7 +649,6 @@ app.post("/api/admin/reset-system", (req, res) => {
       ).run();
     })();
 
-    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
     io.emit("status_change", {
       status: "empty",
       eventName: "",
@@ -667,7 +687,6 @@ app.post("/api/admin/open-folder", (req, res) => {
     }
 
     exec(command, (err) => {
-      // Windows explorer returns a non-zero exit code even on success — safe to ignore
       if (err)
         console.warn(
           "⚠️ OS folder open warning (safe to ignore):",
@@ -682,125 +701,206 @@ app.post("/api/admin/open-folder", (req, res) => {
 });
 
 // ─── MULTI-SHEET RERUN ENGINE ─────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────────────────────
+// BUG FIX — "allowNewRegistrations" filter broken on Session 2+
+//
+// ROOT CAUSE: saveRegisteredLogToDisk was saving the file as:
+//   {name}_attendance_log.xlsx
+// but this handler was looking for:
+//   {name}_attendance-sheet.xlsx   ← wrong suffix, file was NEVER found
+//
+// FIX: Both sides now call getAttendanceLogFileName() so the name never drifts.
+//
+// SECONDARY FIX — sheet name regex:
+// Sheets are written as "Session_1", "Session_2" (capital S).
+// We now use /^Session_\d+$/ so stray sheets with similar prefixes are ignored.
+// ──────────────────────────────────────────────────────────────────────────────
+// ─── MULTI-SHEET RERUN ENGINE ─────────────────────────────────────────────────
 
 app.post("/api/admin/rerun-old-event", (req, res) => {
-  const { eventName, allowNewRegistrations } = req.body;
-  const eventFolder = path.join(ASSETS_ROOT, sanitizeFileName(eventName));
-  const initialPath = path.join(eventFolder, "original_masterlist.xlsx");
-  const registeredLogPath = path.join(
-    eventFolder,
-    `${sanitizeFileName(eventName)}_attendance-sheet.xlsx`,
-  );
+  const { eventName } = req.body;
+  // Ensure boolean evaluation regardless of how the frontend sends it
+  const allowNewRegistrations =
+    req.body.allowNewRegistrations === true ||
+    req.body.allowNewRegistrations === "true";
 
-  if (!fs.existsSync(initialPath))
-    return res.status(404).json({ error: "Original Masterlist missing." });
+  const currentEventName = db
+    .prepare("SELECT value FROM settings WHERE key = 'eventName'")
+    .get()?.value;
+  const guestCount = db
+    .prepare("SELECT COUNT(*) as count FROM guests")
+    .get().count;
 
   try {
-    const folders = fs
-      .readdirSync(eventFolder)
-      .filter((f) => f.startsWith("session_"));
-    const nextNum =
-      folders.length > 0
-        ? Math.max(
-            ...folders.map((f) => parseInt(f.replace("session_", "")) || 0),
-          ) + 1
-        : 1;
-    const newSessionName = `session_${nextNum}`;
+    let nextNum = 1;
 
-    db.transaction(() => {
-      db.prepare("DELETE FROM guests").run();
-      db.prepare("DELETE FROM attendance_logs").run();
-
-      const insertGuest = db.prepare(
-        `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      );
-      const insertLog = db.prepare(
-        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    // ─── SCENARIO A: FAST NON-DESTRUCTIVE ADVANCE (Same Event -> Next Day) ───
+    // Bypasses Excel entirely to prevent parsing errors and save time
+    if (currentEventName === eventName && guestCount > 0) {
+      console.log(
+        `⚡ Performing Fast Non-Destructive Session Advance for ${eventName}`,
       );
 
-      if (fs.existsSync(registeredLogPath)) {
-        const regWb = xlsx.readFile(registeredLogPath);
-        const masterRows = xlsx.utils.sheet_to_json(
-          regWb.Sheets["Master Overview"] || regWb.Sheets[regWb.SheetNames[0]],
-        );
-        for (const row of masterRows) {
-          const clientId = (row["CLIENTID"] || "").toString();
-          const history = row["Sessions Attended"] || "";
-          insertGuest.run(
-            clientId,
-            (row["EMPLOYEE ID"] || "").toString(),
-            row["Name of Client"] || "Unknown",
-            row["Gender"] || "",
-            row["Cellphone Number"] || "",
-            row["Department/Remarks"] || "",
-            !allowNewRegistrations && history !== "" ? 1 : 0,
-            history,
-          );
+      const currentSessionPath =
+        db
+          .prepare(
+            "SELECT value FROM settings WHERE key = 'currentSessionPath'",
+          )
+          .get()?.value || "session_1";
+      const currentNum =
+        parseInt(currentSessionPath.replace("session_", "")) || 1;
+      nextNum = currentNum + 1;
+      const newSessionName = `session_${nextNum}`;
+
+      db.transaction(() => {
+        db.prepare(
+          "UPDATE settings SET value = ? WHERE key = 'currentSessionPath'",
+        ).run(newSessionName);
+
+        // This is the filter logic fix:
+        if (allowNewRegistrations) {
+          // If true: Unlock everyone so they can check in again for Day 2.
+          db.prepare("UPDATE guests SET attended = 0").run();
         }
+        // If false: We do nothing. Those who checked in on Day 1 stay locked (attended=1).
 
-        for (const sheetName of regWb.SheetNames.filter((n) =>
-          n.startsWith("Session_"),
-        )) {
-          const sNum = sheetName.replace("Session_", "");
-          for (const row of xlsx.utils.sheet_to_json(regWb.Sheets[sheetName])) {
-            insertLog.run(
-              (row["CLIENTID"] || "").toString(),
-              sNum,
-              row["Registration Time"],
-              row["Authorized Claim"] === "YES" ? 1 : 0,
-              row["Representative Name"] || "",
-              row["Captured Photo"]?.includes("/assets/")
-                ? row["Captured Photo"].split("/assets/")[1]
-                : null,
-              row["Signature"]?.includes("/assets/")
-                ? row["Signature"].split("/assets/")[1]
-                : null,
-              row["Workstation"] || "",
+        db.prepare(
+          "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
+        ).run();
+        db.prepare(
+          "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
+        ).run(new Date().toISOString());
+      })();
+    }
+
+    // ─── SCENARIO B: FULL EXCEL REBUILD (Disaster Recovery / Loading Past Event) ───
+    else {
+      console.log(`📂 Performing Full Excel Rebuild for ${eventName}`);
+      const eventFolder = path.join(ASSETS_ROOT, sanitizeFileName(eventName));
+      const initialPath = path.join(eventFolder, "original_masterlist.xlsx");
+      const registeredLogPath = path.join(
+        eventFolder,
+        getAttendanceLogFileName(eventName),
+      );
+
+      if (!fs.existsSync(initialPath))
+        return res.status(404).json({ error: "Original Masterlist missing." });
+
+      const folders = fs
+        .readdirSync(eventFolder)
+        .filter((f) => f.startsWith("session_"));
+      nextNum =
+        folders.length > 0
+          ? Math.max(
+              ...folders.map((f) => parseInt(f.replace("session_", "")) || 0),
+            ) + 1
+          : 1;
+      const newSessionName = `session_${nextNum}`;
+
+      db.transaction(() => {
+        db.prepare("DELETE FROM guests").run();
+        db.prepare("DELETE FROM attendance_logs").run();
+
+        const insertGuest = db.prepare(
+          `INSERT INTO guests (clientId, id, name, gender, phone, dept, attended, sessions_attended) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        const insertLog = db.prepare(
+          `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+
+        if (fs.existsSync(registeredLogPath)) {
+          const regWb = xlsx.readFile(registeredLogPath);
+          const masterSheet =
+            regWb.Sheets["Master Overview"] ||
+            regWb.Sheets[regWb.SheetNames[0]];
+          const masterRows = xlsx.utils.sheet_to_json(masterSheet);
+
+          for (const row of masterRows) {
+            const clientId = (row["CLIENTID"] || "").toString().trim();
+            if (!clientId) continue;
+
+            // FIX: Force to string before trimming to prevent Integer crash
+            const history = (row["Sessions Attended"] || "").toString().trim();
+            const hasAttended = history !== "";
+            const attendedFlag = !allowNewRegistrations && hasAttended ? 1 : 0;
+
+            insertGuest.run(
+              clientId,
+              (row["EMPLOYEE ID"] || "").toString().trim(),
+              row["Name of Client"] || "Unknown",
+              row["Gender"] || "",
+              row["Cellphone Number"] || "",
+              row["Department/Remarks"] || "",
+              attendedFlag,
+              history,
+            );
+          }
+
+          const sessionSheets = regWb.SheetNames.filter((n) =>
+            /^Session_\d+$/.test(n),
+          );
+          for (const sheetName of sessionSheets) {
+            const sNum = sheetName.replace("Session_", "");
+            const rows = xlsx.utils.sheet_to_json(regWb.Sheets[sheetName]);
+            for (const row of rows) {
+              const clientId = (row["CLIENTID"] || "").toString().trim();
+              if (!clientId) continue;
+              insertLog.run(
+                clientId,
+                sNum,
+                row["Registration Time"] || "",
+                row["Authorized Claim"] === "YES" ? 1 : 0,
+                row["Representative Name"] || "",
+                row["Captured Photo"]?.includes("/assets/")
+                  ? row["Captured Photo"].split("/assets/")[1]
+                  : null,
+                row["Signature"]?.includes("/assets/")
+                  ? row["Signature"].split("/assets/")[1]
+                  : null,
+                row["Workstation"] || "",
+              );
+            }
+          }
+        } else {
+          const fallbackWb = xlsx.readFile(initialPath);
+          const rows = xlsx.utils.sheet_to_json(
+            fallbackWb.Sheets[fallbackWb.SheetNames[0]],
+          );
+          for (const row of rows) {
+            const clientId = (row["CLIENTID"] || "").toString().trim();
+            if (!clientId) continue;
+            insertGuest.run(
+              clientId,
+              (row["EMPLOYEE ID"] || "").toString().trim(),
+              row["Name of Client"] || "Unknown",
+              row["Gender"] || "",
+              row["Cellphone Number"] || "",
+              row["Others/Remarks"] || "",
+              0,
+              "",
             );
           }
         }
-      } else {
-        const fallbackWb = xlsx.readFile(initialPath);
-        for (const row of xlsx.utils.sheet_to_json(
-          fallbackWb.Sheets[fallbackWb.SheetNames[0]],
-        )) {
-          insertGuest.run(
-            (row["CLIENTID"] || "").toString(),
-            (row["EMPLOYEE ID"] || "").toString(),
-            row["Name of Client"] || "Unknown",
-            row["Gender"] || "",
-            row["Cellphone Number"] || "",
-            row["Others/Remarks"] || "",
-            0,
-            "",
-          );
-        }
-      }
 
-      db.prepare(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-      ).run("currentSessionPath", newSessionName);
-      db.prepare("UPDATE settings SET value = ? WHERE key = 'eventName'").run(
-        eventName,
-      );
-      db.prepare(
-        "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
-      ).run();
-      db.prepare(
-        "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
-      ).run(new Date().toISOString());
-    })();
+        db.prepare(
+          "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+        ).run("currentSessionPath", newSessionName);
+        db.prepare("UPDATE settings SET value = ? WHERE key = 'eventName'").run(
+          eventName,
+        );
+        db.prepare(
+          "UPDATE settings SET value = 'active' WHERE key = 'eventStatus'",
+        ).run();
+        db.prepare(
+          "UPDATE settings SET value = ? WHERE key = 'last_start_time'",
+        ).run(new Date().toISOString());
+      })();
+    }
 
-    // ─── BUG 2 FIX: Enrich status_change with eventName and eventDate ────
     const eventDate =
       db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
         ?.value || "";
-
-    io.emit("status_change", {
-      status: "active",
-      eventName,
-      eventDate,
-    });
+    io.emit("status_change", { status: "active", eventName, eventDate });
     res.json({ success: true, session: nextNum });
   } catch (err) {
     console.error("❌ Rerun Error:", err);
@@ -811,17 +911,14 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
 });
 
 // ─── REGISTRATION ─────────────────────────────────────────────────────────────
+// ─── REGISTRATION ─────────────────────────────────────────────────────────────
 
 app.post("/api/register", (req, res) => {
   const { clientId, isProxy, representativeName, photo, signature, stationId } =
     req.body;
   const eventName = getEventName();
-
-  const currentSessionPath =
-    db
-      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
-      .get()?.value || "session_1";
-  const currentSessionNum = currentSessionPath.replace("session_", "");
+  const currentSessionNum = getCurrentSessionNumber();
+  const currentSessionPath = `session_${currentSessionNum}`;
   const { photoDir, sigDir } = ensureEventFolders(eventName);
 
   try {
@@ -831,11 +928,16 @@ app.post("/api/register", (req, res) => {
       )
       .get(clientId);
 
-    if (existingGuest && existingGuest.attended === 1)
+    if (!existingGuest) {
+      return res.status(404).json({ error: "Guest not found." });
+    }
+
+    if (existingGuest.attended === 1) {
       return res.status(400).json({
         error:
           "Client already claimed their registration during this event phase.",
       });
+    }
 
     const eventSlug = sanitizeFileName(eventName);
     const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
@@ -843,11 +945,13 @@ app.post("/api/register", (req, res) => {
     const photoPath = `${eventSlug}/${currentSessionPath}/photos/${photoName}`;
     let sigPath = null;
 
-    if (photo && photo.includes("base64,"))
+    if (photo && photo.includes("base64,")) {
       fs.writeFileSync(
         path.join(photoDir, photoName),
         Buffer.from(photo.split(",")[1], "base64"),
       );
+    }
+
     if (signature && signature.includes("base64,")) {
       sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
       fs.writeFileSync(
@@ -856,11 +960,14 @@ app.post("/api/register", (req, res) => {
       );
     }
 
-    const attendedSessions = existingGuest?.sessions_attended
-      ? existingGuest.sessions_attended.split(",")
+    const attendedSessions = existingGuest.sessions_attended
+      ? existingGuest.sessions_attended.split(",").filter(Boolean)
       : [];
-    if (!attendedSessions.includes(currentSessionNum))
-      attendedSessions.push(currentSessionNum);
+
+    if (!attendedSessions.includes(currentSessionNum.toString())) {
+      attendedSessions.push(currentSessionNum.toString());
+    }
+
     const newSessionHistory = attendedSessions.join(",");
     const formattedTime = new Date().toISOString();
 
@@ -868,12 +975,12 @@ app.post("/api/register", (req, res) => {
       db.prepare(
         `UPDATE guests SET attended = 1, sessions_attended = ? WHERE clientId = ?`,
       ).run(newSessionHistory, clientId);
+
       db.prepare(
-        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         clientId,
-        currentSessionNum,
+        currentSessionNum.toString(),
         formattedTime,
         isProxy ? 1 : 0,
         isProxy ? representativeName : "",
@@ -892,92 +999,141 @@ app.post("/api/register", (req, res) => {
       )
       .get(clientId);
 
-    if (updatedUser) {
-      io.emit("new_registration", { ...updatedUser, ...latestLog });
-      res.json({ success: true });
-    } else {
-      res.status(404).json({ error: "User not found" });
-    }
+    io.emit("new_registration", { ...updatedUser, ...latestLog });
+    res.json({ success: true });
   } catch (err) {
-    console.error("Registration Error:", err);
+    console.error("❌ Registration Error:", err);
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
 
-app.delete("/api/admin/remove-registration", (req, res) => {
-  const identifier = req.body.id; // Could be the Client ID or the Employee ID
+app.post("/api/register", (req, res) => {
+  const { clientId, isProxy, representativeName, photo, signature, stationId } =
+    req.body;
 
-  const currentSessionPath =
-    db
-      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
-      .get()?.value || "session_1";
-  const currentSessionNum = currentSessionPath.replace("session_", "");
+  const eventName = getEventName();
+
+  const currentSessionNum = getCurrentSessionNumber();
+  const currentSessionPath = `session_${currentSessionNum}`;
+
+  const { photoDir, sigDir } = ensureEventFolders(eventName);
 
   try {
-    // 1. Bulletproof ID Matcher: Find the guest's actual universal clientId first
-    const guest = db
+    const existingGuest = db
       .prepare(
-        "SELECT clientId, sessions_attended FROM guests WHERE clientId = ? OR id = ?",
+        "SELECT attended, sessions_attended FROM guests WHERE clientId = ?",
       )
-      .get(identifier, identifier);
+      .get(clientId);
 
-    if (!guest) {
-      return res
-        .status(404)
-        .json({ error: "Could not find this registration in the database." });
+    if (!existingGuest) {
+      return res.status(404).json({
+        error: "Guest not found.",
+      });
     }
 
-    const actualClientId = guest.clientId;
-
-    // 2. Find the log to get the photo and signature file paths
-    const log = db
-      .prepare(
-        "SELECT * FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
-      )
-      .get(actualClientId, currentSessionNum);
-
-    if (log) {
-      // Delete the physical image files to save hard drive space
-      if (log.photoPath) {
-        const fullPhotoPath = path.join(ASSETS_ROOT, log.photoPath);
-        if (fs.existsSync(fullPhotoPath)) fs.unlinkSync(fullPhotoPath);
-      }
-      if (log.sigPath) {
-        const fullSigPath = path.join(ASSETS_ROOT, log.sigPath);
-        if (fs.existsSync(fullSigPath)) fs.unlinkSync(fullSigPath);
-      }
+    if (existingGuest.attended === 1) {
+      return res.status(400).json({
+        error:
+          "Client already claimed their registration during this event phase.",
+      });
     }
 
-    // 3. Perform the Database wipe in a safe transaction
+    const eventSlug = sanitizeFileName(eventName);
+
+    const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
+    const sigName = `${clientId}_${currentSessionPath}_sig.png`;
+
+    const photoPath = `${eventSlug}/${currentSessionPath}/photos/${photoName}`;
+
+    let sigPath = null;
+
+    if (photo && photo.includes("base64,")) {
+      fs.writeFileSync(
+        path.join(photoDir, photoName),
+        Buffer.from(photo.split(",")[1], "base64"),
+      );
+    }
+
+    if (signature && signature.includes("base64,")) {
+      sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
+
+      fs.writeFileSync(
+        path.join(sigDir, sigName),
+        Buffer.from(signature.split(",")[1], "base64"),
+      );
+    }
+
+    const attendedSessions = existingGuest.sessions_attended
+      ? existingGuest.sessions_attended.split(",").filter(Boolean)
+      : [];
+
+    if (!attendedSessions.includes(currentSessionNum.toString())) {
+      attendedSessions.push(currentSessionNum.toString());
+    }
+
+    const newSessionHistory = attendedSessions.join(",");
+
+    const formattedTime = new Date().toISOString();
+
     db.transaction(() => {
-      // Wipe the log entry (This permanently removes them from the "Session_1" Excel sheet)
       db.prepare(
-        "DELETE FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
-      ).run(actualClientId, currentSessionNum);
+        `UPDATE guests
+         SET attended = 1,
+             sessions_attended = ?
+         WHERE clientId = ?`,
+      ).run(newSessionHistory, clientId);
 
-      // Safely remove this specific session from their history
-      let sessions = guest.sessions_attended
-        ? guest.sessions_attended.split(",")
-        : [];
-      sessions = sessions.filter((s) => s !== currentSessionNum);
-      const newHistory = sessions.join(",");
-
-      // Unlock their account (attended = 0) so they can be registered again.
-      // (This changes their column in the "Master Overview" Excel sheet from YES back to NO)
       db.prepare(
-        "UPDATE guests SET attended = 0, sessions_attended = ? WHERE clientId = ?",
-      ).run(newHistory, actualClientId);
+        `INSERT INTO attendance_logs
+         (
+           clientId,
+           sessionNum,
+           regTime,
+           isAuthorizedClaim,
+           representativeName,
+           photoPath,
+           sigPath,
+           workstation
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        clientId,
+        currentSessionNum.toString(),
+        formattedTime,
+        isProxy ? 1 : 0,
+        isProxy ? representativeName : "",
+        photoPath,
+        sigPath,
+        stationId || "Unknown",
+      );
     })();
 
-    // 4. Ping the sockets so other admin laptops instantly remove it
-    io.emit("registration_removed", { clientId: actualClientId });
+    const updatedUser = db
+      .prepare("SELECT * FROM guests WHERE clientId = ?")
+      .get(clientId);
+
+    const latestLog = db
+      .prepare(
+        `SELECT *
+         FROM attendance_logs
+         WHERE clientId = ?
+         ORDER BY logId DESC
+         LIMIT 1`,
+      )
+      .get(clientId);
+
+    io.emit("new_registration", {
+      ...updatedUser,
+      ...latestLog,
+    });
 
     res.json({ success: true });
   } catch (err) {
-    console.error("❌ Remove Registration Error:", err);
-    res
-      .status(500)
-      .json({ error: "Failed to remove registration completely." });
+    console.error("❌ Registration Error:", err);
+
+    res.status(500).json({
+      error: "Internal Server Error",
+    });
   }
 });
 
@@ -1046,7 +1202,7 @@ const drawPieChart = (pdf, centerX, centerY, radius, data, colors) => {
   const total = Object.values(data).reduce((a, b) => a + b, 0);
   if (total === 0) return;
 
-  let currentAngle = -Math.PI / 2; // start from top
+  let currentAngle = -Math.PI / 2;
 
   Object.values(data).forEach((value, index) => {
     const sliceAngle = (value / total) * 2 * Math.PI;
@@ -1320,14 +1476,12 @@ app.get("/api/admin/stats", (req, res) => {
     )
     .get(currentSessionNum).count;
 
-  // ─── BUG 4 FIX: Return null uptime if event hasn't started yet ──────────────
   const lastStart = db
     .prepare("SELECT value FROM settings WHERE key = 'last_start_time'")
     .get()?.value;
 
   let uptime = null;
 
-  // Only calculate uptime if last_start_time is set and not the epoch default
   if (
     lastStart &&
     lastStart !== "1970-01-01 00:00:00" &&
@@ -1336,7 +1490,6 @@ app.get("/api/admin/stats", (req, res) => {
     const startMs = new Date(lastStart).getTime();
     const diff = Date.now() - startMs;
 
-    // Only return uptime if the difference is valid (positive and not NaN)
     if (diff >= 0 && !isNaN(diff)) {
       const hours = Math.floor(diff / 3600000)
         .toString()

@@ -1,6 +1,98 @@
 import React, { useState, useEffect, useRef } from "react";
 import io from "socket.io-client";
-import { SERVER_URL, SOCKET_URL } from "../config/server";
+// ❌ We deleted the import { SERVER_URL } line and replaced it with this:
+const getDynamicServerUrl = () => {
+  try {
+    // ─────────────────────────────────────────────────────────────
+    // 1. URL PARAM SUPPORT (?masterIp=192.168.x.x)
+    // ─────────────────────────────────────────────────────────────
+    const params = new URLSearchParams(window.location.search);
+    const masterIpParam = params.get("masterIp");
+
+    if (masterIpParam) {
+      const newUrl = `http://${masterIpParam}:5000`;
+
+      try {
+        localStorage.setItem("masterUrl", newUrl);
+      } catch (err) {
+        console.warn("Failed to save masterUrl:", err);
+      }
+
+      console.log("🌐 Using masterIp from URL:", newUrl);
+      return newUrl;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 2. IF OPENED FROM AN ACTUAL SERVER HOST
+    // Example:
+    // http://192.168.1.5:5000
+    // ─────────────────────────────────────────────────────────────
+    if (
+      window.location.protocol.startsWith("http") &&
+      window.location.hostname &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1"
+    ) {
+      const detectedUrl = `${window.location.protocol}//${window.location.hostname}:5000`;
+
+      console.log("🌐 Using detected network host:", detectedUrl);
+
+      try {
+        localStorage.setItem("masterUrl", detectedUrl);
+      } catch (err) {
+        console.warn("Failed to cache detected URL:", err);
+      }
+
+      return detectedUrl;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 3. LOCALSTORAGE CACHE
+    // ─────────────────────────────────────────────────────────────
+    let savedUrl = null;
+
+    try {
+      savedUrl = localStorage.getItem("masterUrl");
+    } catch (err) {
+      console.warn("⚠️ localStorage unavailable:", err);
+    }
+
+    if (
+      savedUrl &&
+      savedUrl.startsWith("http") &&
+      !savedUrl.includes("localhost")
+    ) {
+      console.log("🌐 Using cached masterUrl:", savedUrl);
+      return savedUrl;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 4. ELECTRON / FILE:// FALLBACK
+    // ─────────────────────────────────────────────────────────────
+    if (window.location.protocol === "file:") {
+      console.warn(
+        "⚠️ Running under file:// protocol. Falling back to localhost.",
+      );
+
+      return "http://localhost:5000";
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 5. DEFAULT SAFE FALLBACK
+    // ─────────────────────────────────────────────────────────────
+    console.log("🌐 Using default localhost fallback");
+
+    return "http://localhost:5000";
+  } catch (err) {
+    console.error("❌ getDynamicServerUrl failed:", err);
+
+    return "http://localhost:5000";
+  }
+};
+// Now we define SERVER_URL locally so the rest of your code works perfectly!
+const SERVER_URL = getDynamicServerUrl();
+const SOCKET_URL = SERVER_URL;
+
 import RegistrationForm from "../components/registration/RegistrationForm";
 import dse_new_logo from "../assets/dse_new_logo.png";
 import { User, Monitor, Calendar } from "lucide-react";
@@ -271,7 +363,6 @@ const InfoBox = ({ icon: Icon, label, primary, secondary }) => (
 // ─── Main ─────────────────────────────────────────────────────────────────────
 const Register = () => {
   const socketRef = useRef(null);
-  const queryParamsProcessed = useRef(false);
 
   const savedOwner = window.localStorage.getItem("machineOwner") || "";
   const savedStation = window.localStorage.getItem("stationId") || "";
@@ -290,31 +381,6 @@ const Register = () => {
   // It is true whenever the user has interacted past the search screen (step > 0)
   // OR when the search input is focused on step 0.
   const [logoCompact, setLogoCompact] = useState(false);
-
-  // ─── BUG 1 FIX: Read masterIp from query string and save to localStorage ─────
-  // This runs once on mount to extract the IP from the URL and clean it up
-  useEffect(() => {
-    if (queryParamsProcessed.current) return;
-    queryParamsProcessed.current = true;
-
-    const params = new URLSearchParams(window.location.search);
-    const masterIpParam = params.get("masterIp");
-
-    if (masterIpParam) {
-      // Save the master IP to this origin's localStorage for persistence
-      const masterUrl = `http://${masterIpParam}:5000`;
-      window.localStorage.setItem("masterUrl", masterUrl);
-
-      // Clean the URL to remove the query parameter from browser history
-      window.history.replaceState(null, "", window.location.pathname);
-    } else {
-      // Fallback: use previously saved value if it exists
-      const savedUrl = window.localStorage.getItem("masterUrl");
-      if (!savedUrl) {
-        window.localStorage.setItem("masterUrl", SERVER_URL);
-      }
-    }
-  }, []);
 
   useEffect(() => {
     const sync = async () => {
