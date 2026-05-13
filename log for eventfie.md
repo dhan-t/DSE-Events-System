@@ -742,3 +742,62 @@ I WANT:
 
 
 
+
+
+LOG APRIL 29, 2026
+
+With all features now checked and UI/UX being better, I think I am ready to call this the official version 1. I will now be proceeding to transfer the code base. since my use case is a bit unique in the sense that its a webapp but will never be deployed for safety, I want to know what options I have to:
+
+* make the starting of this project simpler and easier for the admins (not me)
+* automate the switching of ip address for the browser.bat file so I can just send the files directly to the slave laptops
+* distinguish the access of admin and slave laptops.
+
+
+
+
+
+MY GOAL OR IDEA:
+
+* some sort of .exe solution to wrap the project. the problem is the master laptop's compatibility. it needs to have the right packages installed right. and since I am using SQLite, it will also need to be independently installed.
+
+
+
+I want you to give me ideas on how I can "deploy" this. my last resort is literally running it from the ide every time.
+
+
+
+
+
+
+
+
+
+okay wait before i fully commit to electron. i have certain restrictions for this app.
+
+
+
+does electron:
+
+* allow me to have 2 ".exe" files wherein I can give master laptops this file and I can give slave laptops the other so that when either is ran it can give the appropriate view right away?
+* say I run the file, does that mean everything will work as is as if I typed npm run build, serve, node index.js? is it like a package in that sense?
+
+
+
+
+
+LOG MAY 5, 2026
+
+based on my backend code, how can I automate the testing of my backend logic? I want to automate the creation of event, registration of users, and stress test the system by simulating simultaneous registrations on multiple pcs, and other ways.
+
+
+
+
+
+
+
+LOG MAY 12, 2026
+
+* the backend needs to be updated with the following logic
+* since there is a current choice when rerunning for the admin to choose whether or not they will allow users to register again or not, the problem now is that on multiple day events the supposed checker that lets admins filter out who can and cannot re-register again does not work. on the session 2 of the event it will not read the existing log. I suspect it might be an issue of not being able to read the auto save excel properly since it is separated per sheet per session on the attendance sheet that auto saves when closing the actual event
+* I want you to check if the function to: save each session auto saves into the sheets properly when events are closed,
+
