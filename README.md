@@ -149,6 +149,20 @@ Executables will be generated inside `server/dist-bin/`.
 
 ---
 
+## 👤 About the Author & Architecture
+
+**Dhan Tamparong** _Computer Science | National University - Manila_
+
+DSE Events System was architected and developed from the ground up as a robust, offline-first solution during a technical internship at DSE (BSP) Credit Cooperative. The system was engineered specifically to solve the logistical and network-isolation challenges of large-scale corporate event registrations with limited helpers.
+
+**Let's Connect / Technical Inquiries:**
+
+- **LinkedIn:** linkedin.com/in/dhan-t
+- **GitHub:** github.com/dhan-t
+- **Email:** dhantamparong@outlook.com
+
+---
+
 ## 📝 License
 
 See LICENSE file for details.
