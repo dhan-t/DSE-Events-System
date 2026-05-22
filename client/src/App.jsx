@@ -37,13 +37,12 @@ function App() {
         </button>
 
         <Routes>
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<AdminLogin />} />
           <Route path="/register" element={<Register />} />
           <Route path="/terminal-setup" element={<TerminalSetup />} />
           <Route path="/machine" element={<Machine />} />
           <Route path="/createadmin" element={<CreateAdmin />} />
           <Route path="/resetpass" element={<ResetPass />} />
-          <Route path="/admin" element={<AdminLogin />} />
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/event-monitor" element={<EventDashboard />} />
           <Route path="/admin/setup" element={<AdminSetup />} />

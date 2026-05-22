@@ -383,17 +383,26 @@ app.get("/api/guests/search", (req, res) => {
 });
 
 app.get("/api/admin/registrations", (req, res) => {
+  // 1. Keep your existing session extraction logic
   const currentSessionPath =
     db
       .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
       .get()?.value || "session_1";
   const currentSessionNum = currentSessionPath.replace("session_", "");
 
+  // 2. The Merged SQL Query
   const data = db
     .prepare(
       `
-    SELECT g.*, l.regTime, l.isAuthorizedClaim, l.representativeName 
+    SELECT g.*, 
+           l.isAuthorizedClaim, 
+           l.representativeName,
+           -- NEW: Grab the very first time they registered, regardless of session
+           (SELECT regTime FROM attendance_logs 
+            WHERE clientId = g.clientId 
+            ORDER BY logId ASC LIMIT 1) as originalRegTime
     FROM guests g
+    -- OLD: Keep your LEFT JOIN so proxy data still loads for the active session!
     LEFT JOIN attendance_logs l ON g.clientId = l.clientId AND l.sessionNum = ?
   `,
     )

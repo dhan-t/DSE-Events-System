@@ -1,6 +1,18 @@
 {
   "name": "server",
   "version": "1.0.0",
+  "build": {
+    "productName": "DSE Events System",
+    "artifactName": "${productName}-Setup-v${version}.${ext}",
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "license": "license.rtf"
+    }
+  },
   "description": "",
   "main": "index.js",
   "scripts": {

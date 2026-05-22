@@ -990,6 +990,7 @@ const AddAdminModal = ({ onClose, onConfirm, isOpen = true }) => {
 // ─── Settings Page ─────────────────────────────────────────────────────────────
 const SettingsPage = () => {
   const [users, setUsers] = useState([]);
+  const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -1216,6 +1217,80 @@ const SettingsPage = () => {
               </div>
             ))
           )}
+        </div>
+      </Card>
+      <Card style={{ padding: 32 }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+          }}
+        >
+          <div>
+            <h2
+              style={{
+                ...t.titleLg,
+                color: "var(--color-text)",
+                marginBottom: 8,
+              }}
+            >
+              System Information
+            </h2>
+
+            <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
+              Application build and architecture details
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+              paddingTop: 12,
+            }}
+          >
+            <div>
+              <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+                SOFTWARE VERSION
+              </p>
+              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                V{appVersion}
+              </p>
+            </div>
+
+            <div>
+              <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+                ARCHITECTURE
+              </p>
+              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                Enterprise Relational Mode (Local Network)
+              </p>
+            </div>
+
+            <div
+              style={{
+                borderTop: "1px solid var(--color-border)",
+                paddingTop: 16,
+                marginTop: 8,
+              }}
+            >
+              <p
+                style={{
+                  ...t.labelSm,
+                  color: "var(--color-muted)",
+                  marginBottom: 6,
+                }}
+              >
+                DEVELOPMENT & ARCHITECTURE
+              </p>
+
+              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+                Architected and developed by Dhan Micheal Tamparong
+              </p>
+            </div>
+          </div>
         </div>
       </Card>
 

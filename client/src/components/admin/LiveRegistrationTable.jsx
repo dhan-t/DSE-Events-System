@@ -17,16 +17,18 @@ const m1 = {
   headerText: "var(--color-muted)",
   rowText: "var(--color-text)",
   hoverBg: "var(--color-bg)",
-  selectedBg: "var(--color-surface-hover)", // Used when checkbox is ticked
+  selectedBg: "var(--color-surface-hover)",
   iconCol: "var(--color-muted)",
 };
 
 const LiveRegistrationTable = ({ registrations, onRemove }) => {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [orderBy, setOrderBy] = useState("regTime"); // Fixed to match your DB
+
+  // 🚨 Updated to match the new SQL query key
+  const [orderBy, setOrderBy] = useState("originalRegTime");
   const [order, setOrder] = useState("desc");
-  const [selected, setSelected] = useState([]); // Selection State
+  const [selected, setSelected] = useState([]);
 
   // ─── Sorting Logic ───
   const handleRequestSort = (property) => {
@@ -70,7 +72,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
   };
 
   const handleClick = (e, id) => {
-    // Prevent row click if they clicked the remove button
     if (e.target.closest("button")) return;
 
     const selectedIndex = selected.indexOf(id);
@@ -200,7 +201,8 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                   }}
                 />
               </th>
-              {["name", "dept", "id", "regTime"].map((col) => (
+              {/* 🚨 Updated to use originalRegTime */}
+              {["name", "dept", "id", "originalRegTime"].map((col) => (
                 <th
                   key={col}
                   onClick={() => handleRequestSort(col)}
@@ -225,6 +227,8 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                         : col === "id"
                           ? "BSP ID"
                           : "Registration Time"}
+                    {/* 🚨 Render the sort icon! */}
+                    <SortIcon column={col} />
                   </div>
                 </th>
               ))}
@@ -363,11 +367,12 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {row.regTime
+                      {/* 🚨 Updated to format originalRegTime */}
+                      {row.originalRegTime
                         ? (() => {
-                            const timeStr = row.regTime.includes("T")
-                              ? row.regTime
-                              : row.regTime.replace(" ", "T") + "Z";
+                            const timeStr = row.originalRegTime.includes("T")
+                              ? row.originalRegTime
+                              : row.originalRegTime.replace(" ", "T") + "Z";
 
                             return new Date(timeStr).toLocaleTimeString([], {
                               hour: "2-digit",
