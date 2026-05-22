@@ -1,6 +1,7 @@
 {
   "productName": "DSE Admin Master",
   "appId": "com.dsees.admin",
+  "artifactName": "DSE-Events-System-Setup-v${version}.exe",
   "extraMetadata": {
     "main": "main-admin.js"
   },
@@ -12,6 +13,7 @@
   "nsis": {
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
-    "createDesktopShortcut": true
+    "createDesktopShortcut": true,
+    "license": "license.rtf"
   }
 }

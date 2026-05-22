@@ -12,7 +12,6 @@ import {
   ChevronRight,
   ChevronLeft,
   RotateCcw,
-  PenLine,
 } from "lucide-react";
 
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
@@ -1240,16 +1239,6 @@ const StepSignature = ({
               bottom: "30%",
               height: 1,
               backgroundColor: "rgba(0,0,0,0.09)",
-              pointerEvents: "none",
-            }}
-          />
-          <PenLine
-            size={13}
-            style={{
-              position: "absolute",
-              left: 20,
-              bottom: "calc(30% + 5px)",
-              color: "rgba(0,0,0,0.2)",
               pointerEvents: "none",
             }}
           />

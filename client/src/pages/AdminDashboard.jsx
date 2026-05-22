@@ -1287,7 +1287,7 @@ const SettingsPage = () => {
               </p>
 
               <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                Architected and developed by Dhan Micheal Tamparong
+                Developed by Dhan Tamparong
               </p>
             </div>
           </div>

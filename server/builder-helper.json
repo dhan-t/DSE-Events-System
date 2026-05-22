@@ -7,11 +7,13 @@
   "files": ["**/*", "dist/**/*"],
   "win": {
     "target": "nsis",
-    "icon": "build/icon-helper.ico"
+    "icon": "build/icon-helper.ico",
+    "artifactName": "DSE-Events-Helper-Setup-${version}.exe"
   },
   "nsis": {
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
-    "createDesktopShortcut": true
+    "createDesktopShortcut": true,
+    "license": "license.rtf"
   }
 }
