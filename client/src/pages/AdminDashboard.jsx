@@ -1237,10 +1237,6 @@ const SettingsPage = () => {
             >
               System Information
             </h2>
-
-            <p style={{ ...t.bodyMd, color: "var(--color-muted)" }}>
-              Application build and architecture details
-            </p>
           </div>
 
           <div
@@ -1256,38 +1252,18 @@ const SettingsPage = () => {
                 SOFTWARE VERSION
               </p>
               <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                V{appVersion}
+                v {appVersion}
               </p>
             </div>
 
             <div>
-              <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
-                ARCHITECTURE
-              </p>
-              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                Enterprise Relational Mode (Local Network)
-              </p>
-            </div>
-
-            <div
-              style={{
-                borderTop: "1px solid var(--color-border)",
-                paddingTop: 16,
-                marginTop: 8,
-              }}
-            >
               <p
                 style={{
                   ...t.labelSm,
                   color: "var(--color-muted)",
-                  marginBottom: 6,
                 }}
               >
-                DEVELOPMENT & ARCHITECTURE
-              </p>
-
-              <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                Developed by Dhan Tamparong
+                © 2026 Dhan Tamparong
               </p>
             </div>
           </div>

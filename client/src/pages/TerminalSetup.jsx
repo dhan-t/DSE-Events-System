@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Wifi, Link } from "lucide-react";
-
+const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
 // ─── M3 Design Tokens & Typography ──────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -297,6 +297,10 @@ export default function TerminalSetup() {
           }}
         >
           Connect to Master Laptop
+        </p>
+        {/* Automated Version Tag */}
+        <p style={{ ...t.labelSm, color: "var(--color-muted)", marginTop: 4 }}>
+          v{appVersion}
         </p>
 
         {/* Error Message */}

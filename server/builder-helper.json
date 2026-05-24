@@ -1,14 +1,14 @@
 {
   "productName": "DSE Event Helper",
   "appId": "com.dsees.helper",
+  "artifactName": "DSE-Events-Helper-Setup-v${version}.exe",
   "extraMetadata": {
     "main": "main-helper.js"
   },
   "files": ["**/*", "dist/**/*"],
   "win": {
     "target": "nsis",
-    "icon": "build/icon-helper.ico",
-    "artifactName": "DSE-Events-Helper-Setup-${version}.exe"
+    "icon": "build/icon-helper.ico"
   },
   "nsis": {
     "oneClick": false,

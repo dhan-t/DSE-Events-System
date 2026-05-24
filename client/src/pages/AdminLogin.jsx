@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Lock, User, Loader2 } from "lucide-react";
 import { SERVER_URL } from "../config/server";
-
+const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
 // ─── Animation Config ─────────────────────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 
@@ -300,8 +300,14 @@ const AdminLogin = () => {
           >
             DSE Events System
           </h1>
-          <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+          <p style={{ ...t.labelSm, color: "var(--color-text)" }}>
             Admin Login
+          </p>
+          {/* Automated Version Tag */}
+          <p
+            style={{ ...t.labelSm, color: "var(--color-muted)", marginTop: 4 }}
+          >
+            v{appVersion}
           </p>
         </div>
 
