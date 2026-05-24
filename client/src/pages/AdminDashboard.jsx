@@ -991,6 +991,7 @@ const AddAdminModal = ({ onClose, onConfirm, isOpen = true }) => {
 const SettingsPage = () => {
   const [users, setUsers] = useState([]);
   const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
+  const buildHash = import.meta.env.VITE_GIT_HASH || "unknown";
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -1227,18 +1228,6 @@ const SettingsPage = () => {
             gap: 16,
           }}
         >
-          <div>
-            <h2
-              style={{
-                ...t.titleLg,
-                color: "var(--color-text)",
-                marginBottom: 8,
-              }}
-            >
-              System Information
-            </h2>
-          </div>
-
           <div
             style={{
               display: "flex",
@@ -1247,23 +1236,23 @@ const SettingsPage = () => {
               paddingTop: 12,
             }}
           >
+            {" "}
             <div>
               <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
                 SOFTWARE VERSION
               </p>
               <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-                v {appVersion}
-              </p>
-            </div>
-
-            <div>
-              <p
-                style={{
-                  ...t.labelSm,
-                  color: "var(--color-muted)",
-                }}
-              >
-                © 2026 Dhan Tamparong
+                v{appVersion}
+                <p
+                  style={{
+                    ...t.titleMd,
+                    color: "var(--color-text)",
+                    fontFamily: "var(--font-mono, monospace)", // Keeps it technical
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {buildHash}
+                </p>
               </p>
             </div>
           </div>

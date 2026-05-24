@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Wifi, Link } from "lucide-react";
 const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
+const buildHash = import.meta.env.VITE_GIT_HASH || "unknown";
+
 // ─── M3 Design Tokens & Typography ──────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -299,10 +301,6 @@ export default function TerminalSetup() {
           Connect to Master Laptop
         </p>
         {/* Automated Version Tag */}
-        <p style={{ ...t.labelSm, color: "var(--color-muted)", marginTop: 4 }}>
-          v{appVersion}
-        </p>
-
         {/* Error Message */}
         {error && (
           <div
@@ -364,6 +362,24 @@ export default function TerminalSetup() {
           <br />
           and on the same network
         </p>
+        <div>
+          <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+            SOFTWARE VERSION
+          </p>
+          <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+            v{appVersion}
+            <p
+              style={{
+                ...t.titleMd,
+                color: "var(--color-text)",
+                fontFamily: "var(--font-mono, monospace)", // Keeps it technical
+                textTransform: "uppercase",
+              }}
+            >
+              {buildHash}
+            </p>
+          </p>
+        </div>
       </Card>
     </Shell>
   );

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 
 @theme {
   --color-ky-bg: var(--color-bg);
@@ -10,60 +11,79 @@
   --color-ky-border: var(--color-border);
   --color-ky-button-primary: var(--color-button-primary);
   --color-ky-button-secondary: var(--color-button-secondary);
+
+  /* Map Inter to your Tailwind sans and body fonts */
+  --font-sans: "Inter", sans-serif;
+  --font-body: "Inter", sans-serif;
+
+  /* Custom dynamic shadow you can use anywhere via className="shadow-custom" */
+  --shadow-custom: 0 8px 24px var(--color-shadow);
 }
 
 :root {
   /* Material Dark Mode - Deep Olive / Night Sage */
-  --color-bg: #1a1c19; /* Neutral 10 with a slight green tint */
-  --color-surface: #232723; /* Elevated surface, soft dark olive */
+  --color-bg: #1a1c19;
+  --color-surface: #232723;
   --color-surface-hover: #2e332e;
 
   /* Corporate Accent - Muted Mint */
-  --color-accent: #a3cfa3; /* Soft pastel green for icons/active states */
+  --color-accent: #a3cfa3;
   --color-accent-hover: #bdf0bc;
   --color-accent-muted: #4a574a;
 
-  /* Button Colors (Cohesive monochromatic green scale) */
-  --color-button-primary: #8bc38c; /* Primary 80 - Easy to read on dark */
-  --color-button-primary-hover: #a3dca3; /* Primary 90 */
-  --color-button-secondary: #3e4d3e; /* Secondary Container - Deep olive */
+  /* Button Colors */
+  --color-button-primary: #8bc38c;
+  --color-button-primary-hover: #a3dca3;
+  --color-button-secondary: #3e4d3e;
   --color-button-secondary-hover: #4a5c4a;
 
-  /* Text Colors - Stepped down, tinted with green/grey */
-  --color-text-base: #e2e3e1; /* Neutral 90 - Off-white with green undertone */
-  --color-text-muted: #9fa39f; /* Neutral Variant 60 */
+  /* Text Colors */
+  --color-text-base: #e2e3e1;
+  --color-text-muted: #9fa39f;
 
-  /* Borders & Separators */
-  --color-border: #3e453e; /* Neutral Variant 30 */
+  /* Borders, Separators & Shadows */
+  --color-border: #3e453e;
   --color-border-subtle: #2c302c;
+  --color-shadow: rgba(
+    0,
+    0,
+    0,
+    0.4
+  ); /* Darker, softer spread for dark mode to avoid looking tacky */
 
   color-scheme: dark;
 }
 
 :root.light-mode {
   /* Material Light Mode - Soft Light Sage */
-  --color-bg: #f5f8f5; /* Neutral 95 - Very soft, cool mint/grey background */
-  --color-surface: #ffffff; /* Pure white cards pop beautifully against the tinted background */
-  --color-surface-hover: #eaefea; /* Soft sage hover */
+  --color-bg: #f5f8f5;
+  --color-surface: #ffffff;
+  --color-surface-hover: #eaefea;
 
   /* Corporate Accent - Deep Forest Green */
-  --color-accent: #2d4d2e; /* Primary 30 - Strong, grounded green */
+  --color-accent: #2d4d2e;
   --color-accent-hover: #1e361f;
   --color-accent-muted: #717d71;
 
   /* Button Colors */
-  --color-button-primary: #4a7c4c; /* Primary 40 - Solid, toned-down botanical green */
+  --color-button-primary: #4a7c4c;
   --color-button-primary-hover: #3b633d;
-  --color-button-secondary: #d1ebd2; /* Primary Container - Soft light green */
+  --color-button-secondary: #d1ebd2;
   --color-button-secondary-hover: #bcebc0;
 
   /* Text Colors */
-  --color-text-base: #1a1c1a; /* Neutral 10 - Almost black with a green tint */
-  --color-text-muted: #515451; /* Neutral Variant 30 */
+  --color-text-base: #1a1c1a;
+  --color-text-muted: #515451;
 
-  /* Borders & Separators */
-  --color-border: #d3d8d3; /* Neutral Variant 80 */
+  /* Borders, Separators & Shadows */
+  --color-border: #d3d8d3;
   --color-border-subtle: #e5eaea;
+  --color-shadow: rgba(
+    0,
+    0,
+    0,
+    0.08
+  ); /* Very subtle, airy shadow for light mode */
 
   color-scheme: light;
 }
@@ -71,9 +91,12 @@
 body {
   background-color: var(--color-bg);
   color: var(--color-text-base);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
+  font-family: var(--font-body); /* Now uses Inter */
+
+  /* CRITICAL: Makes fonts look identical to macOS / Apple UI */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
   transition:
     background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
     color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -90,18 +113,17 @@ a {
 
 /* Default pointer-events for all elements (reset blocked elements) */
 * {
-  /* Allow pointer events by default; disabled elements will override */
   pointer-events: auto;
 }
 
-/* Chart Tooltips - Updated to match the new green theme */
+/* Chart Tooltips - Updated to use dynamic shadows */
 .registration-tooltip .recharts-default-tooltip {
   background-color: var(--color-surface) !important;
   border-radius: 12px !important;
   border: 1px solid var(--color-border) !important;
   color: var(--color-text-base) !important;
   font-size: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  box-shadow: var(--shadow-custom) !important; /* Replaced hardcoded shadow */
 }
 
 .registration-tooltip .recharts-tooltip-item,
@@ -128,6 +150,5 @@ select,
 a,
 .no-drag {
   -webkit-app-region: no-drag;
-  /* This forces Chromium to recalculate the element's hit area */
   animation: forceRepaint 0.1s forwards;
 }
