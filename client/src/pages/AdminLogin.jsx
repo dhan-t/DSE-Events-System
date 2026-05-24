@@ -7,7 +7,7 @@ const appVersion = import.meta.env.VITE_APP_VERSION || "Unknown Version";
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 
 // ─── Typography scale (Material 3) ───────────────────────────────────────────
-const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+const f = { fontFamily: "var(--font-body)" };
 
 const t = {
   headlineSm: { ...f, fontSize: 24, fontWeight: 600, lineHeight: "32px" },

@@ -8,7 +8,7 @@ const buildHash = import.meta.env.VITE_GIT_HASH || "unknown";
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
 
-const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+const f = { fontFamily: "var(--font-body)" };
 const t = {
   headlineSm: {
     ...f,
@@ -362,23 +362,23 @@ export default function TerminalSetup() {
           <br />
           and on the same network
         </p>
-        <div>
-          <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
-            SOFTWARE VERSION
-          </p>
-          <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-            v{appVersion}
-            <p
-              style={{
-                ...t.titleMd,
-                color: "var(--color-text)",
-                fontFamily: "var(--font-mono, monospace)", // Keeps it technical
-                textTransform: "uppercase",
-              }}
-            >
-              {buildHash}
+
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
+          {" "}
+          <div>
+            <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
+              SOFTWARE VERSION
             </p>
-          </p>
+            <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
+              v{appVersion} "({buildHash})"
+            </p>
+          </div>
         </div>
       </Card>
     </Shell>

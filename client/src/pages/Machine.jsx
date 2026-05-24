@@ -10,7 +10,7 @@ import dse_new_logo from "../assets/dse_new_logo.png";
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
 
-const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+const f = { fontFamily: "var(--font-body)" };
 const t = {
   headlineSm: {
     ...f,

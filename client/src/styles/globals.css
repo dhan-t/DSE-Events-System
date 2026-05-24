@@ -7,148 +7,131 @@
   --color-ky-hover: var(--color-surface-hover);
   --color-ky-accent: var(--color-accent);
   --color-ky-text: var(--color-text-base);
-  --color-ky-muted: var(--color-text-muted);
-  --color-ky-border: var(--color-border);
-  --color-ky-button-primary: var(--color-button-primary);
-  --color-ky-button-secondary: var(--color-button-secondary);
+  @import "tailwindcss";
+  @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 
-  /* Map Inter to your Tailwind sans and body fonts */
-  --font-sans: "Inter", sans-serif;
-  --font-body: "Inter", sans-serif;
+  @theme {
+    --color-ky-bg: var(--color-bg);
+    --color-ky-surface: var(--color-surface);
+    --color-ky-hover: var(--color-surface-hover);
+    --color-ky-accent: var(--color-accent);
+    --color-ky-text: var(--color-text-base);
+    --color-ky-muted: var(--color-text-muted);
+    --color-ky-border: var(--color-border);
+    --color-ky-button-primary: var(--color-button-primary);
+    --color-ky-button-secondary: var(--color-button-secondary);
 
-  /* Custom dynamic shadow you can use anywhere via className="shadow-custom" */
-  --shadow-custom: 0 8px 24px var(--color-shadow);
-}
-
-:root {
-  /* Material Dark Mode - Deep Olive / Night Sage */
-  --color-bg: #1a1c19;
-  --color-surface: #232723;
-  --color-surface-hover: #2e332e;
-
-  /* Corporate Accent - Muted Mint */
-  --color-accent: #a3cfa3;
-  --color-accent-hover: #bdf0bc;
-  --color-accent-muted: #4a574a;
-
-  /* Button Colors */
-  --color-button-primary: #8bc38c;
-  --color-button-primary-hover: #a3dca3;
-  --color-button-secondary: #3e4d3e;
-  --color-button-secondary-hover: #4a5c4a;
-
-  /* Text Colors */
-  --color-text-base: #e2e3e1;
-  --color-text-muted: #9fa39f;
-
-  /* Borders, Separators & Shadows */
-  --color-border: #3e453e;
-  --color-border-subtle: #2c302c;
-  --color-shadow: rgba(
-    0,
-    0,
-    0,
-    0.4
-  ); /* Darker, softer spread for dark mode to avoid looking tacky */
-
-  color-scheme: dark;
-}
-
-:root.light-mode {
-  /* Material Light Mode - Soft Light Sage */
-  --color-bg: #f5f8f5;
-  --color-surface: #ffffff;
-  --color-surface-hover: #eaefea;
-
-  /* Corporate Accent - Deep Forest Green */
-  --color-accent: #2d4d2e;
-  --color-accent-hover: #1e361f;
-  --color-accent-muted: #717d71;
-
-  /* Button Colors */
-  --color-button-primary: #4a7c4c;
-  --color-button-primary-hover: #3b633d;
-  --color-button-secondary: #d1ebd2;
-  --color-button-secondary-hover: #bcebc0;
-
-  /* Text Colors */
-  --color-text-base: #1a1c1a;
-  --color-text-muted: #515451;
-
-  /* Borders, Separators & Shadows */
-  --color-border: #d3d8d3;
-  --color-border-subtle: #e5eaea;
-  --color-shadow: rgba(
-    0,
-    0,
-    0,
-    0.08
-  ); /* Very subtle, airy shadow for light mode */
-
-  color-scheme: light;
-}
-
-body {
-  background-color: var(--color-bg);
-  color: var(--color-text-base);
-  font-family: var(--font-body); /* Now uses Inter */
-
-  /* CRITICAL: Makes fonts look identical to macOS / Apple UI */
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  transition:
-    background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* ─── CRITICAL: Ensure all interactive elements are clickable ─── */
-button,
-input,
-textarea,
-select,
-a {
-  -webkit-app-region: no-drag;
-}
-
-/* Default pointer-events for all elements (reset blocked elements) */
-* {
-  pointer-events: auto;
-}
-
-/* Chart Tooltips - Updated to use dynamic shadows */
-.registration-tooltip .recharts-default-tooltip {
-  background-color: var(--color-surface) !important;
-  border-radius: 12px !important;
-  border: 1px solid var(--color-border) !important;
-  color: var(--color-text-base) !important;
-  font-size: 12px;
-  box-shadow: var(--shadow-custom) !important; /* Replaced hardcoded shadow */
-}
-
-.registration-tooltip .recharts-tooltip-item,
-.registration-tooltip .recharts-tooltip-item-name,
-.registration-tooltip .recharts-tooltip-item-value {
-  color: var(--color-button-primary) !important;
-  font-weight: 600;
-}
-
-/* Add this to your global.css */
-@keyframes forceRepaint {
-  0% {
-    transform: translateZ(0);
+    /* NEW: Fonts & Shadows */
+    --font-sans: "Inter", sans-serif;
+    --font-body: "Inter", sans-serif;
+    --shadow-custom: 0 8px 24px var(--color-shadow);
   }
-  100% {
-    transform: translateZ(0);
-  }
-}
 
-button,
-input,
-textarea,
-select,
-a,
-.no-drag {
-  -webkit-app-region: no-drag;
-  animation: forceRepaint 0.1s forwards;
+  :root {
+    /* Material Dark Mode - Deep Olive / Night Sage */
+    --color-bg: #1a1c19;
+    --color-surface: #232723;
+    --color-surface-hover: #2e332e;
+    --color-accent: #a3cfa3;
+    --color-accent-hover: #bdf0bc;
+    --color-accent-muted: #4a574a;
+    --color-button-primary: #8bc38c;
+    --color-button-primary-hover: #a3dca3;
+    --color-button-secondary: #3e4d3e;
+    --color-button-secondary-hover: #4a5c4a;
+    --color-text-base: #e2e3e1;
+    --color-text-muted: #9fa39f;
+    --color-border: #3e453e;
+    --color-border-subtle: #2c302c;
+
+    /* NEW: Soft Dark Mode Shadow */
+    --color-shadow: rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+
+  :root.light-mode {
+    /* Material Light Mode - Soft Light Sage */
+    --color-bg: #f5f8f5;
+    --color-surface: #ffffff;
+    --color-surface-hover: #eaefea;
+    --color-accent: #2d4d2e;
+    --color-accent-hover: #1e361f;
+    --color-accent-muted: #717d71;
+    --color-button-primary: #4a7c4c;
+    --color-button-primary-hover: #3b633d;
+    --color-button-secondary: #d1ebd2;
+    --color-button-secondary-hover: #bcebc0;
+    --color-text-base: #1a1c1a;
+    --color-text-muted: #515451;
+    --color-border: #d3d8d3;
+    --color-border-subtle: #e5eaea;
+
+    /* NEW: Airy Light Mode Shadow */
+    --color-shadow: rgba(0, 0, 0, 0.08);
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text-base);
+    /* CHANGE THIS LINE: */
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+
+    transition:
+      background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+      color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* ─── CRITICAL: Ensure all interactive elements are clickable ─── */
+  button,
+  input,
+  textarea,
+  select,
+  a {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Default pointer-events for all elements (reset blocked elements) */
+  * {
+    pointer-events: auto;
+  }
+
+  /* Chart Tooltips - Updated to use dynamic shadows */
+  .registration-tooltip .recharts-default-tooltip {
+    background-color: var(--color-surface) !important;
+    border-radius: 12px !important;
+    border: 1px solid var(--color-border) !important;
+    color: var(--color-text-base) !important;
+    font-size: 12px;
+    box-shadow: var(--shadow-custom) !important; /* Replaced hardcoded shadow */
+  }
+
+  .registration-tooltip .recharts-tooltip-item,
+  .registration-tooltip .recharts-tooltip-item-name,
+  .registration-tooltip .recharts-tooltip-item-value {
+    color: var(--color-button-primary) !important;
+    font-weight: 600;
+  }
+
+  /* Add this to your global.css */
+  @keyframes forceRepaint {
+    0% {
+      transform: translateZ(0);
+    }
+    100% {
+      transform: translateZ(0);
+    }
+  }
+
+  button,
+  input,
+  textarea,
+  select,
+  a,
+  .no-drag {
+    -webkit-app-region: no-drag;
+    animation: forceRepaint 0.1s forwards;
+  }
 }

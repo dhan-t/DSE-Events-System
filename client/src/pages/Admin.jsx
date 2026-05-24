@@ -32,7 +32,7 @@ import { SERVER_URL, SOCKET_URL } from "../config/server";
 // ─── Animation & Font Config ──────────────────────────────────────────────────
 const spring = "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
 const smooth = "cubic-bezier(0.4, 0, 0.2, 1)";
-const f = { fontFamily: "var(--font-body, 'Roboto', sans-serif)" };
+const f = { fontFamily: "var(--font-body)" };
 
 const t = {
   displayMd: {
@@ -1051,9 +1051,7 @@ const AdminPage = () => {
                     ? "#22c55e"
                     : "var(--color-muted)",
                 animation:
-                  eventSettings.eventStatus === "active"
-                    ? "pulse 2s infinite"
-                    : "none",
+                  event.eventStatus === "active" ? "pulse 2s infinite" : "none",
               }}
             >
               {eventSettings.eventStatus} View
