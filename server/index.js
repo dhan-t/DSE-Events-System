@@ -1075,50 +1075,78 @@ app.post("/api/register", (req, res) => {
 });
 
 app.delete("/api/admin/remove-registrations", (req, res) => {
-  const { ids } = req.body; // Expects an array of clientIds
+  const { ids } = req.body;
 
   if (!ids || !Array.isArray(ids) || ids.length === 0) {
     return res.status(400).json({ error: "No IDs provided." });
   }
 
-  const currentSessionNum = getCurrentSessionNumber().toString();
+  // Get the current active session to coordinate immediate UI state refreshes
+  const currentSessionPath =
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
+      .get()?.value || "session_1";
+  const currentSessionNum = currentSessionPath.replace("session_", "");
 
   try {
     db.transaction(() => {
-      for (const clientId of ids) {
-        // 1. Delete the log for this specific session
-        db.prepare(
-          "DELETE FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
-        ).run(clientId, currentSessionNum);
-
-        // 2. Revert the guest's attendance status so they aren't locked out
+      for (const targetId of ids) {
+        // 1. SMART LOOKUP: Find the guest's profile using either clientId OR Employee ID
         const guest = db
-          .prepare("SELECT sessions_attended FROM guests WHERE clientId = ?")
-          .get(clientId);
+          .prepare(
+            "SELECT clientId, sessions_attended FROM guests WHERE clientId = ? OR id = ?",
+          )
+          .get(targetId, targetId);
 
-        if (guest) {
-          let sessions = guest.sessions_attended
-            ? guest.sessions_attended.split(",").filter(Boolean)
-            : [];
+        if (!guest) continue; // Profile missing, skip safely
 
-          // Remove the current session from their history
-          sessions = sessions.filter((s) => s !== currentSessionNum);
-          const newHistory = sessions.join(",");
+        const actualClientId = guest.clientId;
 
-          // If they have no other sessions recorded, set attended back to 0
-          const isAttended = sessions.length > 0 ? 1 : 0;
+        // 2. DYNAMIC SESSION PURGE: Instead of restricting to the current session,
+        // we look at every single session this specific user has ever checked into.
+        let sessions = guest.sessions_attended
+          ? guest.sessions_attended.split(",").filter(Boolean)
+          : [];
 
+        // Wipe their attendance logs from ALL sessions they were tracked in
+        for (const sessionNum of sessions) {
           db.prepare(
-            "UPDATE guests SET attended = ?, sessions_attended = ? WHERE clientId = ?",
-          ).run(isAttended, newHistory, clientId);
+            "DELETE FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
+          ).run(actualClientId, sessionNum);
         }
+
+        // 3. COMPLETELY REVERT HISTORY VALUES
+        // Completely strip out all session traces so they are fully fresh
+        const newHistory = "";
+        const isAttended = 0; // Revert check-in flag all the way down to 0
+
+        db.prepare(
+          "UPDATE guests SET attended = ?, sessions_attended = ? WHERE clientId = ?",
+        ).run(isAttended, newHistory, actualClientId);
       }
     })();
 
+    // 4. INSTANT FILE OVERWRITE SYNC
+    const eventName = getEventName();
+    if (eventName && eventName !== "empty") {
+      saveRegisteredLogToDisk(eventName);
+      console.log(
+        `♻️ All historic session logs and master Excel tracks completely rebuilt for: ${eventName}`,
+      );
+    }
+
+    // 5. WEBSOCKET BROADCAST
+    const eventDate =
+      db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+        ?.value || "";
+    io.emit("status_change", { status: "active", eventName, eventDate });
+
     res.json({ success: true, count: ids.length });
   } catch (err) {
-    console.error("❌ Bulk Delete Error:", err);
-    res.status(500).json({ error: "Failed to delete registrations." });
+    console.error("❌ Cross-Session Bulk Delete Error:", err);
+    res
+      .status(500)
+      .json({ error: "Failed to delete historical registration records." });
   }
 });
 
