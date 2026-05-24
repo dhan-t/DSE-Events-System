@@ -363,21 +363,36 @@ export default function TerminalSetup() {
           and on the same network
         </p>
 
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-          }}
-        >
-          {" "}
-          <div>
-            <p style={{ ...t.labelSm, color: "var(--color-muted)" }}>
-              SOFTWARE VERSION
-            </p>
+        <div>
+          <p
+            style={{
+              ...t.labelSm,
+              color: "var(--color-muted)",
+              marginBottom: 6,
+            }}
+          >
+            SOFTWARE VERSION
+          </p>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <p style={{ ...t.titleMd, color: "var(--color-text)" }}>
-              v{appVersion} "({buildHash})"
+              v{appVersion}
             </p>
+            <span
+              style={{
+                fontFamily: "monospace",
+                fontSize: 11,
+                fontWeight: 600,
+                color: "var(--color-muted)",
+                backgroundColor: "var(--color-bg)",
+                border: "1px solid var(--color-border)",
+                padding: "2px 8px",
+                borderRadius: 6,
+                letterSpacing: "0.5px",
+                textTransform: "uppercase",
+              }}
+            >
+              {buildHash}
+            </span>
           </div>
         </div>
       </Card>

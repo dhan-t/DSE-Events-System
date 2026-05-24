@@ -1,7 +1,7 @@
 {
   "productName": "DSE Admin Master",
   "appId": "com.dsees.admin",
-  "artifactName": "DSE-Events-System-Setup-v${version}.exe",
+  "artifactName": "DSE-Events-Admin-Setup-v${version}.exe",
   "extraMetadata": {
     "main": "main-admin.js"
   },

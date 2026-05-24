@@ -620,7 +620,7 @@ const StepSearch = ({
               onKeyDown={handleKeyDown}
               onFocus={() => setFocused(true)}
               onBlur={() => setTimeout(() => setFocused(false), 150)}
-              placeholder="e.g. 'Dela Cruz, Juan' or BSP ID"
+              placeholder="e.g. 'Dela Cruz, Juan' or Employee ID"
               autoFocus
               style={{
                 background: "transparent",

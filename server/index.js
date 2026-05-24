@@ -153,7 +153,18 @@ db.exec(`
 
   INSERT OR IGNORE INTO settings (key, value) VALUES ('eventStatus', 'empty');
   INSERT OR IGNORE INTO settings (key, value) VALUES ('last_start_time', '1970-01-01 00:00:00');
-`);
+`); // Add to Step 4: DATABASE (Below your existing CREATE TABLE logic)
+try {
+  // Safely add the isBypass column to existing databases
+  db.exec("ALTER TABLE attendance_logs ADD COLUMN isBypass INTEGER DEFAULT 0;");
+} catch (err) {
+  // Column already exists, safe to ignore
+}
+
+// Initialize the freeze setting
+db.exec(
+  "INSERT OR IGNORE INTO settings (key, value) VALUES ('is_frozen', 'false');",
+);
 
 const getEventName = () =>
   db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
@@ -383,26 +394,23 @@ app.get("/api/guests/search", (req, res) => {
 });
 
 app.get("/api/admin/registrations", (req, res) => {
-  // 1. Keep your existing session extraction logic
   const currentSessionPath =
     db
       .prepare("SELECT value FROM settings WHERE key = 'currentSessionPath'")
       .get()?.value || "session_1";
   const currentSessionNum = currentSessionPath.replace("session_", "");
 
-  // 2. The Merged SQL Query
   const data = db
     .prepare(
       `
     SELECT g.*, 
            l.isAuthorizedClaim, 
            l.representativeName,
-           -- NEW: Grab the very first time they registered, regardless of session
+           l.isBypass, -- NEW: Pull the bypass flag for the UI badge
            (SELECT regTime FROM attendance_logs 
             WHERE clientId = g.clientId 
             ORDER BY logId ASC LIMIT 1) as originalRegTime
     FROM guests g
-    -- OLD: Keep your LEFT JOIN so proxy data still loads for the active session!
     LEFT JOIN attendance_logs l ON g.clientId = l.clientId AND l.sessionNum = ?
   `,
     )
@@ -669,6 +677,49 @@ app.post("/api/admin/reset-system", (req, res) => {
   }
 });
 
+app.post("/api/admin/toggle-freeze", (req, res) => {
+  try {
+    const { isFrozen } = req.body; // Expects a boolean
+    db.prepare(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES ('is_frozen', ?)",
+    ).run(isFrozen ? "true" : "false");
+
+    // Broadcast the freeze state instantly to all connected helper laptops
+    io.emit("system_freeze", { status: isFrozen });
+
+    res.json({ success: true, isFrozen });
+  } catch (err) {
+    console.error("❌ Freeze Toggle Error:", err);
+    res.status(500).json({ error: "Failed to toggle registration freeze" });
+  }
+});
+
+// Update your existing current-state API so the Admin Dashboard remembers the switch state on refresh:
+app.get("/api/admin/current-state", (req, res) => {
+  const eventName =
+    db.prepare("SELECT value FROM settings WHERE key = 'eventName'").get()
+      ?.value || "";
+  const eventDate =
+    db.prepare("SELECT value FROM settings WHERE key = 'eventDate'").get()
+      ?.value || "";
+  const eventStatus =
+    db.prepare("SELECT value FROM settings WHERE key = 'eventStatus'").get()
+      ?.value || "empty";
+
+  // NEW: Grab the freeze state
+  const isFrozen =
+    db.prepare("SELECT value FROM settings WHERE key = 'is_frozen'").get()
+      ?.value === "true";
+
+  res.json({
+    eventName,
+    eventDate,
+    eventStatus,
+    isFrozen, // Send to UI
+    activeMachines: Array.from(activeMachines.values()),
+  });
+});
+
 // ─── OS INTEGRATION ───────────────────────────────────────────────────────────
 app.post("/api/admin/open-folder", (req, res) => {
   try {
@@ -920,11 +971,16 @@ app.post("/api/admin/rerun-old-event", (req, res) => {
 });
 
 // ─── REGISTRATION ─────────────────────────────────────────────────────────────
-// ─── REGISTRATION ─────────────────────────────────────────────────────────────
-
 app.post("/api/register", (req, res) => {
-  const { clientId, isProxy, representativeName, photo, signature, stationId } =
-    req.body;
+  const {
+    clientId,
+    isProxy,
+    representativeName,
+    photo,
+    signature,
+    stationId,
+    isAdminBypass,
+  } = req.body;
   const eventName = getEventName();
   const currentSessionNum = getCurrentSessionNumber();
   const currentSessionPath = `session_${currentSessionNum}`;
@@ -937,10 +993,10 @@ app.post("/api/register", (req, res) => {
       )
       .get(clientId);
 
-    if (!existingGuest) {
+    if (!existingGuest)
       return res.status(404).json({ error: "Guest not found." });
-    }
 
+    // Duplicate detection natively handled here
     if (existingGuest.attended === 1) {
       return res.status(400).json({
         error:
@@ -972,7 +1028,6 @@ app.post("/api/register", (req, res) => {
     const attendedSessions = existingGuest.sessions_attended
       ? existingGuest.sessions_attended.split(",").filter(Boolean)
       : [];
-
     if (!attendedSessions.includes(currentSessionNum.toString())) {
       attendedSessions.push(currentSessionNum.toString());
     }
@@ -985,17 +1040,20 @@ app.post("/api/register", (req, res) => {
         `UPDATE guests SET attended = 1, sessions_attended = ? WHERE clientId = ?`,
       ).run(newSessionHistory, clientId);
 
+      // Added isBypass to the INSERT statement
       db.prepare(
-        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO attendance_logs (clientId, sessionNum, regTime, isAuthorizedClaim, representativeName, photoPath, sigPath, workstation, isBypass) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         clientId,
         currentSessionNum.toString(),
         formattedTime,
         isProxy ? 1 : 0,
         isProxy ? representativeName : "",
-        photoPath,
+        photo && photo.includes("base64,") ? photoPath : null,
         sigPath,
         stationId || "Unknown",
+        isAdminBypass ? 1 : 0, // Flag as bypass if true
       );
     })();
 
@@ -1016,133 +1074,51 @@ app.post("/api/register", (req, res) => {
   }
 });
 
-app.post("/api/register", (req, res) => {
-  const { clientId, isProxy, representativeName, photo, signature, stationId } =
-    req.body;
+app.delete("/api/admin/remove-registrations", (req, res) => {
+  const { ids } = req.body; // Expects an array of clientIds
 
-  const eventName = getEventName();
+  if (!ids || !Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ error: "No IDs provided." });
+  }
 
-  const currentSessionNum = getCurrentSessionNumber();
-  const currentSessionPath = `session_${currentSessionNum}`;
-
-  const { photoDir, sigDir } = ensureEventFolders(eventName);
+  const currentSessionNum = getCurrentSessionNumber().toString();
 
   try {
-    const existingGuest = db
-      .prepare(
-        "SELECT attended, sessions_attended FROM guests WHERE clientId = ?",
-      )
-      .get(clientId);
-
-    if (!existingGuest) {
-      return res.status(404).json({
-        error: "Guest not found.",
-      });
-    }
-
-    if (existingGuest.attended === 1) {
-      return res.status(400).json({
-        error:
-          "Client already claimed their registration during this event phase.",
-      });
-    }
-
-    const eventSlug = sanitizeFileName(eventName);
-
-    const photoName = `${clientId}_${currentSessionPath}_photo.jpg`;
-    const sigName = `${clientId}_${currentSessionPath}_sig.png`;
-
-    const photoPath = `${eventSlug}/${currentSessionPath}/photos/${photoName}`;
-
-    let sigPath = null;
-
-    if (photo && photo.includes("base64,")) {
-      fs.writeFileSync(
-        path.join(photoDir, photoName),
-        Buffer.from(photo.split(",")[1], "base64"),
-      );
-    }
-
-    if (signature && signature.includes("base64,")) {
-      sigPath = `${eventSlug}/${currentSessionPath}/signatures/${sigName}`;
-
-      fs.writeFileSync(
-        path.join(sigDir, sigName),
-        Buffer.from(signature.split(",")[1], "base64"),
-      );
-    }
-
-    const attendedSessions = existingGuest.sessions_attended
-      ? existingGuest.sessions_attended.split(",").filter(Boolean)
-      : [];
-
-    if (!attendedSessions.includes(currentSessionNum.toString())) {
-      attendedSessions.push(currentSessionNum.toString());
-    }
-
-    const newSessionHistory = attendedSessions.join(",");
-
-    const formattedTime = new Date().toISOString();
-
     db.transaction(() => {
-      db.prepare(
-        `UPDATE guests
-         SET attended = 1,
-             sessions_attended = ?
-         WHERE clientId = ?`,
-      ).run(newSessionHistory, clientId);
+      for (const clientId of ids) {
+        // 1. Delete the log for this specific session
+        db.prepare(
+          "DELETE FROM attendance_logs WHERE clientId = ? AND sessionNum = ?",
+        ).run(clientId, currentSessionNum);
 
-      db.prepare(
-        `INSERT INTO attendance_logs
-         (
-           clientId,
-           sessionNum,
-           regTime,
-           isAuthorizedClaim,
-           representativeName,
-           photoPath,
-           sigPath,
-           workstation
-         )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        clientId,
-        currentSessionNum.toString(),
-        formattedTime,
-        isProxy ? 1 : 0,
-        isProxy ? representativeName : "",
-        photoPath,
-        sigPath,
-        stationId || "Unknown",
-      );
+        // 2. Revert the guest's attendance status so they aren't locked out
+        const guest = db
+          .prepare("SELECT sessions_attended FROM guests WHERE clientId = ?")
+          .get(clientId);
+
+        if (guest) {
+          let sessions = guest.sessions_attended
+            ? guest.sessions_attended.split(",").filter(Boolean)
+            : [];
+
+          // Remove the current session from their history
+          sessions = sessions.filter((s) => s !== currentSessionNum);
+          const newHistory = sessions.join(",");
+
+          // If they have no other sessions recorded, set attended back to 0
+          const isAttended = sessions.length > 0 ? 1 : 0;
+
+          db.prepare(
+            "UPDATE guests SET attended = ?, sessions_attended = ? WHERE clientId = ?",
+          ).run(isAttended, newHistory, clientId);
+        }
+      }
     })();
 
-    const updatedUser = db
-      .prepare("SELECT * FROM guests WHERE clientId = ?")
-      .get(clientId);
-
-    const latestLog = db
-      .prepare(
-        `SELECT *
-         FROM attendance_logs
-         WHERE clientId = ?
-         ORDER BY logId DESC
-         LIMIT 1`,
-      )
-      .get(clientId);
-
-    io.emit("new_registration", {
-      ...updatedUser,
-      ...latestLog,
-    });
-
-    res.json({ success: true });
+    res.json({ success: true, count: ids.length });
   } catch (err) {
-    console.error("❌ Registration Error:", err);
-
-    res.status(500).json({
-      error: "Internal Server Error",
-    });
+    console.error("❌ Bulk Delete Error:", err);
+    res.status(500).json({ error: "Failed to delete registrations." });
   }
 });
 

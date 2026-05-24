@@ -7,9 +7,10 @@ import {
   ArrowUp,
   ArrowDown,
   UserMinus,
+  Search, // 🚨 NEW: Imported Search icon
+  Trash2, // 🚨 NEW
 } from "lucide-react";
 
-// ─── Material 1 Theming (Mapped to your CSS Variables) ─────────────────────────
 const m1 = {
   fontFamily: "var(--font-body, 'Roboto', sans-serif)",
   tableBg: "transparent",
@@ -24,20 +25,39 @@ const m1 = {
 const LiveRegistrationTable = ({ registrations, onRemove }) => {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-
-  // 🚨 Updated to match the new SQL query key
   const [orderBy, setOrderBy] = useState("originalRegTime");
   const [order, setOrder] = useState("desc");
   const [selected, setSelected] = useState([]);
 
-  // ─── Sorting Logic ───
+  // 🚨 NEW: Search State
+  const [searchTerm, setSearchTerm] = useState("");
+
   const handleRequestSort = (property) => {
     const isAsc = orderBy === property && order === "asc";
     setOrder(isAsc ? "desc" : "asc");
     setOrderBy(property);
   };
-
+  // 🚨 NEW: Bulk remove handler
+  const handleBulkDelete = async () => {
+    const success = await onRemove(selected);
+    if (success) {
+      setSelected([]); // Clears the checkboxes if backend deletion worked
+    }
+  };
+  // 🚨 NEW: Filtering logic added inside useMemo BEFORE sorting
   const sortedAndPaginatedData = useMemo(() => {
+    // 1. Filter the data based on search term
+    const filtered = registrations.filter((row) => {
+      if (!searchTerm) return true;
+      const term = searchTerm.toLowerCase();
+      return (
+        (row.name && row.name.toLowerCase().includes(term)) ||
+        (row.id && row.id.toString().toLowerCase().includes(term)) ||
+        (row.dept && row.dept.toLowerCase().includes(term))
+      );
+    });
+
+    // 2. Sort the filtered data
     const comparator = (a, b) => {
       let valA = a[orderBy] || "";
       let valB = b[orderBy] || "";
@@ -50,16 +70,23 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
       return 0;
     };
 
-    const sorted = [...registrations].sort(comparator);
+    const sorted = [...filtered].sort(comparator);
+
+    // 3. Paginate
     return sorted.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-  }, [registrations, order, orderBy, page, rowsPerPage]);
+  }, [registrations, order, orderBy, page, rowsPerPage, searchTerm]);
+
+  // Reset page to 0 if the user starts typing a search
+  const handleSearchChange = (e) => {
+    setSearchTerm(e.target.value);
+    setPage(0);
+  };
 
   const handleChangeRowsPerPage = (e) => {
     setRowsPerPage(parseInt(e.target.value, 10));
     setPage(0);
   };
 
-  // ─── Selection Logic ───
   const handleSelectAllClick = (e) => {
     if (e.target.checked) {
       const newSelecteds = sortedAndPaginatedData.map(
@@ -73,7 +100,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
 
   const handleClick = (e, id) => {
     if (e.target.closest("button")) return;
-
     const selectedIndex = selected.indexOf(id);
     let newSelected = [];
 
@@ -101,6 +127,7 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
 
   const isSelected = (id) => selected.indexOf(id) !== -1;
   const numSelected = selected.length;
+  // 🚨 Count based on filtered data, not total registrations
   const rowCount = sortedAndPaginatedData.length;
 
   const SortIcon = ({ column }) => {
@@ -122,7 +149,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
         fontFamily: m1.fontFamily,
       }}
     >
-      {/* 1. M1 Table Toolbar */}
       <div
         style={{
           flexShrink: 0,
@@ -135,38 +161,96 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
           transition: "background-color 0.3s ease",
         }}
       >
-        {numSelected > 0 ? (
-          <h2
+        {/* 🚨 NEW: Left side changes based on selection */}
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          {numSelected > 0 ? (
+            <>
+              <h2
+                style={{
+                  fontSize: 16,
+                  fontWeight: 500,
+                  color: "var(--color-accent)",
+                  margin: 0,
+                }}
+              >
+                {numSelected} selected
+              </h2>
+              <button
+                onClick={handleBulkDelete}
+                style={{
+                  background: "rgba(239, 68, 68, 0.1)",
+                  border: "1px solid rgba(239, 68, 68, 0.5)",
+                  color: "#ef4444",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 12px",
+                  borderRadius: 8,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  transition: "background-color 0.2s",
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.backgroundColor =
+                    "rgba(239, 68, 68, 0.2)")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.backgroundColor =
+                    "rgba(239, 68, 68, 0.1)")
+                }
+              >
+                <Trash2 size={16} /> Delete Selected
+              </button>
+            </>
+          ) : (
+            <h2
+              style={{
+                fontSize: 20,
+                fontWeight: 500,
+                color: m1.rowText,
+                margin: 0,
+              }}
+            >
+              Registration Data
+            </h2>
+          )}
+        </div>
+
+        {/* The Live Search Bar */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            backgroundColor: "var(--color-bg)",
+            padding: "6px 12px",
+            borderRadius: 100,
+            border: m1.border,
+          }}
+        >
+          <Search size={16} color="var(--color-muted)" />
+          <input
+            type="text"
+            placeholder="Search attendees..."
+            value={searchTerm}
+            onChange={handleSearchChange}
             style={{
-              fontSize: 16,
-              fontWeight: 500,
-              color: "var(--color-accent)",
-              margin: 0,
-            }}
-          >
-            {numSelected} selected
-          </h2>
-        ) : (
-          <h2
-            style={{
-              fontSize: 20,
-              fontWeight: 500,
+              background: "transparent",
+              border: "none",
+              outline: "none",
               color: m1.rowText,
-              margin: 0,
+              fontSize: 14,
+              width: 200,
             }}
-          >
-            Registration Data
-          </h2>
-        )}
-        <div style={{ display: "flex", gap: 16, color: m1.iconCol }}></div>
+          />
+        </div>
       </div>
 
-      {/* 2. M1 Table Container (Scrollable) */}
       <div style={{ flex: 1, overflowY: "auto", position: "relative" }}>
         <table
           style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}
         >
-          {/* M1 Header Row */}
           <thead
             style={{
               position: "sticky",
@@ -201,7 +285,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                   }}
                 />
               </th>
-              {/* 🚨 Updated to use originalRegTime */}
               {["name", "dept", "id", "originalRegTime"].map((col) => (
                 <th
                   key={col}
@@ -227,7 +310,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                         : col === "id"
                           ? "BSP ID"
                           : "Registration Time"}
-                    {/* 🚨 Render the sort icon! */}
                     <SortIcon column={col} />
                   </div>
                 </th>
@@ -248,7 +330,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
             </tr>
           </thead>
 
-          {/* M1 Table Body */}
           <tbody>
             {sortedAndPaginatedData.length === 0 ? (
               <tr>
@@ -262,7 +343,9 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                     borderBottom: m1.border,
                   }}
                 >
-                  No registrations found.
+                  {searchTerm
+                    ? "No results found for your search."
+                    : "No registrations found."}
                 </td>
               </tr>
             ) : (
@@ -333,6 +416,20 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                       ) : (
                         ""
                       )}
+                      {/* 🚨 NEW: The Admin Bypass Badge */}
+                      {row.isBypass === 1 ? (
+                        <span
+                          style={{
+                            color: "#8b5cf6",
+                            fontWeight: 700,
+                            marginLeft: 4,
+                          }}
+                        >
+                          (Admin Bypass)
+                        </span>
+                      ) : (
+                        ""
+                      )}
                     </td>
                     <td
                       style={{
@@ -367,13 +464,11 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {/* 🚨 Updated to format originalRegTime */}
                       {row.originalRegTime
                         ? (() => {
                             const timeStr = row.originalRegTime.includes("T")
                               ? row.originalRegTime
                               : row.originalRegTime.replace(" ", "T") + "Z";
-
                             return new Date(timeStr).toLocaleTimeString([], {
                               hour: "2-digit",
                               minute: "2-digit",
@@ -414,7 +509,6 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
         </table>
       </div>
 
-      {/* 3. M1 Table Pagination Footer */}
       <div
         style={{
           flexShrink: 0,
@@ -451,9 +545,23 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
           </div>
 
           <span>
-            {registrations.length === 0 ? 0 : page * rowsPerPage + 1}-
-            {Math.min((page + 1) * rowsPerPage, registrations.length)} of{" "}
-            {registrations.length}
+            {sortedAndPaginatedData.length === 0 ? 0 : page * rowsPerPage + 1}-
+            {Math.min(
+              (page + 1) * rowsPerPage,
+              registrations.filter(
+                (r) =>
+                  !searchTerm ||
+                  r.name?.toLowerCase().includes(searchTerm.toLowerCase()),
+              ).length,
+            )}{" "}
+            of{" "}
+            {
+              registrations.filter(
+                (r) =>
+                  !searchTerm ||
+                  r.name?.toLowerCase().includes(searchTerm.toLowerCase()),
+              ).length
+            }
           </span>
 
           <div style={{ display: "flex", gap: 16 }}>
@@ -472,16 +580,33 @@ const LiveRegistrationTable = ({ registrations, onRemove }) => {
             </button>
             <button
               onClick={() => setPage((p) => p + 1)}
-              disabled={(page + 1) * rowsPerPage >= registrations.length}
+              disabled={
+                (page + 1) * rowsPerPage >=
+                registrations.filter(
+                  (r) =>
+                    !searchTerm ||
+                    r.name?.toLowerCase().includes(searchTerm.toLowerCase()),
+                ).length
+              }
               style={{
                 background: "none",
                 border: "none",
                 cursor:
-                  (page + 1) * rowsPerPage >= registrations.length
+                  (page + 1) * rowsPerPage >=
+                  registrations.filter(
+                    (r) =>
+                      !searchTerm ||
+                      r.name?.toLowerCase().includes(searchTerm.toLowerCase()),
+                  ).length
                     ? "not-allowed"
                     : "pointer",
                 color:
-                  (page + 1) * rowsPerPage >= registrations.length
+                  (page + 1) * rowsPerPage >=
+                  registrations.filter(
+                    (r) =>
+                      !searchTerm ||
+                      r.name?.toLowerCase().includes(searchTerm.toLowerCase()),
+                  ).length
                     ? "var(--color-border)"
                     : m1.iconCol,
                 padding: 0,
