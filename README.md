@@ -1,5 +1,4 @@
 # DSE Events Registration System
----
 
 ## 📋 Project Overview
 
