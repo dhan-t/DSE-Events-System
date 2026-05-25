@@ -1,7 +1,4 @@
 # DSE Events Registration System
-
-**Version:** 1.0.0 | **Architecture:** Enterprise Relational Mode (Local Network)
-
 ---
 
 ## 📋 Project Overview
